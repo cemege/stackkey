@@ -89,7 +89,8 @@ fn a_long_output_does_not_block_the_script() {
     );
     assert_eq!(result.end, End::Exited(0));
     assert!(result.output.cut);
-    assert_eq!(result.output.stdout.len(), Output::LIMIT);
+    // On Windows, the line end becomes one byte shorter after the cut.
+    assert!((Output::LIMIT - 1..=Output::LIMIT).contains(&result.output.stdout.len()));
     assert!(result.output.stdout.ends_with("xend\n"));
 }
 
