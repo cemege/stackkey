@@ -30,6 +30,18 @@ Source: [std::process](https://doc.rust-lang.org/std/process/index.html)
   and it is not always possible to escape their arguments safely.
 - Wait for each child process. If you do not, it stays as a zombie on macOS and Linux.
 
+## Scripts
+
+A script is the one step that can do all that the user can do. These rules apply to it:
+
+- Start the interpreter with an absolute path that StackKey finds. Do not start it by its name.
+- Put the source in a private temporary file. Do not make it a part of a command line.
+- Run a script only after a key press, or when the user clicks "Test". Do not run it when a
+  task is saved or changed.
+- Give each script a time limit. At the limit, end all processes that the script started.
+- Do not give a script more rights than the app has.
+- Keep the output in the memory only. Do not write it to a log or a file.
+
 ## Security
 
 - Do not use `unsafe` in our crates.
