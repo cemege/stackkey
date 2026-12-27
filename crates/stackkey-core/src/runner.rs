@@ -2,7 +2,7 @@ use std::{path::Path, time::Duration};
 
 use thiserror::Error;
 
-use crate::{Chord, MediaKey, Step, Task, ValidationError};
+use crate::{Chord, MediaKey, Step, Task, ValidationError, task::web_address};
 
 /// The things a task needs from the operating system.
 pub trait Executor {
@@ -76,7 +76,9 @@ pub fn run_task(task: &Task, executor: &mut impl Executor) -> Result<(), StepErr
             Step::Shortcut { chord } => executor.shortcut(chord),
             Step::TypeText { text } => executor.type_text(text),
             Step::Media { key } => executor.media(*key),
-            Step::OpenUrl { url } => executor.open_url(url),
+            Step::OpenUrl { url } => web_address(url)
+                .map_err(str::to_owned)
+                .and_then(|url| executor.open_url(url.as_str())),
             Step::OpenPath { path } => executor.open_path(Path::new(path)),
             Step::RunProgram { program, args } => executor.run_program(Path::new(program), args),
             Step::Wait { ms } => {
@@ -166,8 +168,16 @@ mod tests {
         run_task(&task, &mut recorder).unwrap();
         assert_eq!(
             recorder.log,
-            ["url https://a.b", "wait 250ms", "text x", "media Mute"]
+            ["url https://a.b/", "wait 250ms", "text x", "media Mute"]
         );
+    }
+
+    #[test]
+    fn the_address_that_was_checked_is_the_one_opened() {
+        let mut recorder = Recorder::default();
+        let task = task(vec![url(" ht\ntps:a.b/x y")]);
+        run_task(&task, &mut recorder).unwrap();
+        assert_eq!(recorder.log, ["url https://a.b/x%20y"]);
     }
 
     #[test]

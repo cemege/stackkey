@@ -147,7 +147,7 @@ impl Step {
     fn check(&self) -> Result<(), &'static str> {
         match self {
             Self::TypeText { text } => check_text(text),
-            Self::OpenUrl { url } => check_url(url),
+            Self::OpenUrl { url } => web_address(url).map(drop),
             Self::OpenPath { path } => check_path(path),
             Self::RunProgram { program, args } => check_program(program, args),
             Self::Wait { ms } if *ms > Limits::WAIT_MS => {
@@ -174,12 +174,17 @@ fn check_text(text: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn check_url(url: &str) -> Result<(), &'static str> {
+/// Parses an address and lets only `http` and `https` through.
+///
+/// Parsing forgives stray spaces, line breaks and missing slashes. The system
+/// has to be given the parsed address, not the original text, or it could read
+/// that text differently from the check.
+pub(crate) fn web_address(url: &str) -> Result<Url, &'static str> {
     // Other schemes (file:, ms-settings:, custom protocols) can start programs,
     // so only ordinary web addresses are let through.
     let parsed = Url::parse(url).map_err(|_| "adres geçerli değil. https:// ile başlamalı.")?;
     if matches!(parsed.scheme(), "http" | "https") {
-        Ok(())
+        Ok(parsed)
     } else {
         Err("yalnızca http ve https adresleri açılabilir.")
     }

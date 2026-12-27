@@ -1,7 +1,7 @@
 use std::{fs, io, path::Path};
 
 /// Firmware built from `firmware/keymap.c`, plus the factory layout to go back.
-const FILES: [(&str, &[u8]); 6] = [
+const FILES: [(&str, &[u8]); 7] = [
     (
         "thekey_v1_stackkey.hex",
         include_bytes!("../../firmware/prebuilt/thekey_v1_stackkey.hex"),
@@ -20,6 +20,7 @@ const FILES: [(&str, &[u8]); 6] = [
     ),
     // QMK is GPL: whoever gets the binaries gets the licence and the source too.
     ("LICENSE.txt", include_bytes!("../../firmware/LICENSE")),
+    ("keymap.c", include_bytes!("../../firmware/keymap.c")),
     ("README.txt", include_bytes!("../../firmware/README.md")),
 ];
 

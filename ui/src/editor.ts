@@ -143,7 +143,8 @@ export class Editor {
     this.#save.disabled = true;
     try {
       await this.#handlers.save(key, task);
-      this.#drafts.delete(key);
+      // Typing goes on while the file is written; keep what came after.
+      if (this.#drafts.get(key) === task) this.#drafts.delete(key);
       if (this.#key !== key) return;
       this.#saved = task;
       this.#say("Kaydedildi.");
