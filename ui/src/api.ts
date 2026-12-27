@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { Decision, KeyEvent, PadKey, Proposal, Snapshot, Task, TaskEvent } from "./types";
+import type { Flash } from "./flash";
+import type { Decision, FlashEvent, KeyEvent, PadKey, Proposal, Snapshot, Task, TaskEvent } from "./types";
 
 export interface Api {
   state(): Promise<Snapshot>;
@@ -12,6 +13,7 @@ export interface Api {
   setAutostart(enabled: boolean): Promise<void>;
   setLanguage(tag: string): Promise<void>;
   openFirmwareFolder(): Promise<void>;
+  flash: Flash;
   proposals(): Promise<Proposal[]>;
   answer(id: string, decision: Decision): Promise<void>;
   onShown(handler: () => void): Promise<unknown>;
@@ -28,6 +30,12 @@ const desktop: Api = {
   setAutostart: (enabled) => invoke("set_autostart", { enabled }),
   setLanguage: (tag) => invoke("set_language", { tag }),
   openFirmwareFolder: () => invoke("open_firmware_folder"),
+  flash: {
+    start: (job) => invoke("start_flash", { job }),
+    cancel: () => invoke("cancel_flash"),
+    subscribe: (handler) => listen<FlashEvent>("flash", (e) => handler(e.payload)),
+    device: async () => (await desktop.state()).device,
+  },
   proposals: () => invoke("show_proposals"),
   answer: (id, decision) => invoke("answer_proposal", { id, decision }),
   onShown: (handler) => listen("window-shown", handler),
@@ -49,6 +57,42 @@ const SAMPLE_PROPOSAL: Proposal = {
   },
 };
 
+/** Shows each step of a flash, without a keyboard. */
+function previewFlash(): Flash {
+  let handle: (event: FlashEvent) => void = () => {};
+  let device: Snapshot["device"] = { model: null, layout: "factory" };
+  let timer = 0;
+  return {
+    start: async ({ model, layout }) => {
+      const parts = Array.from({ length: 21 }, (_, i) => i * 5);
+      const events: FlashEvent[] = [
+        { stage: "erasing" },
+        ...parts.map((percent) => ({ stage: "writing" as const, percent })),
+        ...parts.map((percent) => ({ stage: "checking" as const, percent })),
+        { stage: "done" },
+      ];
+      const next = () => {
+        const event = events.shift();
+        if (!event) return;
+        if (event.stage === "done") device = { model, layout };
+        handle(event);
+        timer = window.setTimeout(next, 60);
+      };
+      handle({ stage: "waiting" });
+      timer = window.setTimeout(next, 4000);
+    },
+    cancel: async () => {
+      clearTimeout(timer);
+      handle({ stage: "failed", reason: "cancelled", detail: "" });
+    },
+    subscribe: async (handler) => {
+      handle = handler;
+      return () => (handle = () => {});
+    },
+    device: async () => device,
+  };
+}
+
 /** Sample data. `npm run dev` shows the page in a browser, without the app. */
 function preview(): Api {
   const chord = (key: string): Task["steps"] => [
@@ -65,12 +109,13 @@ function preview(): Api {
     v: { name: "Paste", steps: chord("V") },
   };
   let task: (event: TaskEvent) => void = () => {};
+  const flash = previewFlash();
   return {
     state: async () => ({
       config,
       notices: [],
       autostart: false,
-      device: "factory",
+      device: await flash.device(),
       macos: false,
       cli: "C:\\Program Files\\StackKey\\stackkey-cli.exe",
     }),
@@ -89,6 +134,7 @@ function preview(): Api {
     setAutostart: async () => {},
     setLanguage: async () => {},
     openFirmwareFolder: async () => {},
+    flash,
     // `npm run dev` with ?proposal in the address shows the approval dialog.
     proposals: async () =>
       new URLSearchParams(location.search).has("proposal") ? [SAMPLE_PROPOSAL] : [],

@@ -69,10 +69,10 @@ async function start(): Promise<void> {
   const status = h("button", { type: "button", className: "chip" });
   let working = false;
   const showStatus = () => {
-    const ready = working || state.device === "v1" || state.device === "v2";
+    const ready = working || state.device?.layout === "stackkey";
     status.classList.toggle("ready", ready);
     status.textContent = t(
-      ready ? "status.ready" : state.device === "factory" ? "status.setup" : "status.missing",
+      ready ? "status.ready" : state.device ? "status.setup" : "status.missing",
     );
   };
   status.onclick = async () => {
@@ -80,6 +80,16 @@ async function start(): Promise<void> {
     showStatus();
     openGuide({
       device: state.device,
+      flash: {
+        ...api.flash,
+        device: async () => {
+          state.device = await api.flash.device();
+          // The keys possibly send different codes now.
+          working = false;
+          showStatus();
+          return state.device;
+        },
+      },
       autostart: state.autostart,
       setAutostart: (enabled) => api.setAutostart(enabled),
       openFirmwareFolder: () => api.openFirmwareFolder(),

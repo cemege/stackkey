@@ -23,7 +23,7 @@ void keyboard_post_init_user(void) {
 
 // Commands from the StackKey app, on the "raw HID" interface. `rules.mk` adds this
 // interface, and the app also uses it to know that this firmware is installed.
-// `crates/stackkey-flash/src/link.rs` must have the same values.
+// `src-tauri/src/device.rs` must have the same values.
 #define COMMAND_BOOTLOADER 0x01
 
 // The keyboard starts its bootloader only after this full text. Thus a command

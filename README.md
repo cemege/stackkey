@@ -34,12 +34,17 @@ a paid certificate. Thus Windows and macOS show a warning the first time.
 
 1. Install the app as described above.
 2. Open the app and click the keyboard status at the top right.
-3. Do the steps in that window. They install a small firmware on the macropad. You do this
-   only one time.
+3. Click **Install on the keyboard**. When the app asks, disconnect the cable, hold the Stack
+   Overflow key and connect the cable again. The app then installs a small firmware on the
+   macropad. On Windows, it asks for a permission first.
 4. Click a key, change its task, and save.
 
 The firmware is necessary because the factory firmware sends only Ctrl, C and V. The
 computer cannot know if these keys come from the macropad or from your main keyboard.
+
+The app writes the firmware, reads it back and compares it. If this stops before its end, the
+macropad is not damaged: do the installation again. In the same window, you can also go back
+to Ctrl, C and V. After the first installation, the app needs no manual step for this.
 
 When you close the window, the app continues to run in the tray.
 
@@ -90,6 +95,12 @@ You need Rust 1.95 or later, Node 22 or later and the
 ## Safety
 
 - The app does not connect to the internet.
+- The app writes firmware only after you click the button. Many keyboards have the same
+  bootloader as The Key. Thus the app writes only if it saw The Key disconnect immediately
+  before, or if you confirm the keyboard.
+- On Windows, the bootloader needs a driver. The app selects WinUSB, which is a part of
+  Windows. It does not install a driver file or a certificate. Only this step uses
+  administrator rights.
 - The app starts programs without a shell. It opens only `http` and `https` addresses.
 - A script can do all that you can do on your computer. Use only a script that you understand.
 - The app does not save the output of a script.

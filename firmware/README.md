@@ -2,11 +2,14 @@
 
 **License: GPL-2.0-or-later** (refer to `LICENSE` in this directory). The other parts of
 the repository have the license GPL-3.0-or-later. These files come from
-[QMK](https://github.com/qmk/qmk_firmware) and operate on the keyboard. They send only
-usual key presses to the computer.
+[QMK](https://github.com/qmk/qmk_firmware) and operate on the keyboard.
 
 With `keymap.c`, the keys send F16, F17 and F18, from left to right. The lights slowly go
 through all colors, the same as with the factory firmware.
+
+`rules.mk` adds a second USB interface ("raw HID"). The app uses it for one command, which
+starts the bootloader. Thus a subsequent installation needs no manual step. The keyboard
+sends no data through this interface.
 
 | File in `prebuilt/` | Function |
 | --- | --- |
@@ -24,7 +27,7 @@ There was no test of these files on a real keyboard.
 The files in `prebuilt/` come from QMK commit `6edd6171afbf32db7149817868f47aadf6259ebe`.
 
 1. Get this version of QMK.
-2. Copy `keymap.c` to `keyboards/drop/thekey/keymaps/stackkey/`.
+2. Copy `keymap.c` and `rules.mk` to `keyboards/drop/thekey/keymaps/stackkey/`.
 3. Run these commands:
 
         make drop/thekey/v2:stackkey   # or v1

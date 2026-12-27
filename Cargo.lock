@@ -3315,6 +3315,8 @@ dependencies = [
  "serde_json",
  "stackkey-cli",
  "stackkey-core",
+ "stackkey-driver",
+ "stackkey-flash",
  "stackkey-script",
  "tauri",
  "tauri-build",

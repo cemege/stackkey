@@ -1,9 +1,11 @@
 import { h } from "./dom";
+import { FlashPanel, type Flash } from "./flash";
 import { t, withNodes } from "./language";
 import type { Device } from "./types";
 
 interface Options {
   device: Device | null;
+  flash: Flash;
   autostart: boolean;
   setAutostart(enabled: boolean): Promise<void>;
   openFirmwareFolder(): Promise<void>;
@@ -11,7 +13,7 @@ interface Options {
   cli: string | null;
 }
 
-/** Shows the instructions for the keyboard setup. */
+/** Shows the setup of the keyboard and the other settings. */
 export function openGuide(options: Options): void {
   const problem = h("p", { className: "status failed", role: "status" });
   const attempt = (action: () => Promise<void>) =>
@@ -20,7 +22,7 @@ export function openGuide(options: Options): void {
       (error: unknown) => (problem.textContent = String(error)),
     );
 
-  const folder = h("button", { type: "button", className: "primary" }, t("guide.openFolder"));
+  const folder = h("button", { type: "button" }, t("guide.openFolder"));
   folder.onclick = () => attempt(options.openFirmwareFolder);
 
   const autostart = h("input", { type: "checkbox", id: "autostart", checked: options.autostart });
@@ -33,33 +35,48 @@ export function openGuide(options: Options): void {
     );
 
   const close = h("button", { type: "button", className: "icon", aria: { label: t("guide.close") } }, "×");
-  const intro =
-    options.device === "v1" || options.device === "v2"
-      ? t("guide.done")
-      : t("guide.intro");
-
-  const dialog = h(
-    "dialog",
-    { className: "guide" },
-    h("header", {}, h("h2", {}, t("guide.title")), close),
-    h("p", {}, intro),
+  const others = h(
+    "div",
+    {},
     h(
-      "ol",
+      "details",
       {},
-      h("li", {}, ...withNodes("guide.step1", { link: h("code", {}, "github.com/qmk/qmk_toolbox/releases") })),
-      h("li", {}, ...withNodes("guide.step2", { file: h("code", {}, "thekey_v2_stackkey.hex") })),
-      h("li", {}, t("guide.step3")),
-      h("li", {}, t("guide.step4")),
-      h("li", {}, t("guide.step5")),
+      h("summary", {}, t("guide.manual")),
+      h("p", {}, ...withNodes("guide.manualSteps", { link: h("code", {}, "github.com/qmk/qmk_toolbox/releases") })),
+      folder,
     ),
-    folder,
     problem,
     h("div", { className: "setting" }, h("label", { htmlFor: "autostart" }, t("guide.autostart")), autostart),
     options.cli !== null && agentHelp(options.cli),
   );
-  close.onclick = () => dialog.close();
-  dialog.onclick = (e) => e.target === dialog && dialog.close();
-  dialog.onclose = () => dialog.remove();
+  const panel = new FlashPanel(options.device, options.flash, (state) => {
+    others.hidden = state !== "idle";
+    // Without a complete firmware, the keyboard does not operate. Thus the user
+    // must see the end of the flash.
+    close.disabled = state === "writing";
+  });
+  const dialog = h(
+    "dialog",
+    { className: "guide" },
+    h("header", {}, h("h2", {}, t("guide.title")), close),
+    panel.element,
+    others,
+  );
+  const leave = () => {
+    if (!close.disabled) dialog.close();
+  };
+  close.onclick = leave;
+  dialog.onclick = (e) => {
+    // A handler that returns `false` blocks the click, for example on a checkbox.
+    if (e.target === dialog) leave();
+  };
+  dialog.oncancel = (e) => {
+    if (close.disabled) e.preventDefault();
+  };
+  dialog.onclose = () => {
+    panel.dispose();
+    dialog.remove();
+  };
   document.body.append(dialog);
   dialog.showModal();
 }

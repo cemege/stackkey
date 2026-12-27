@@ -7,6 +7,8 @@ Desktop app that gives a task to each of the three keys of the Drop + Stack Over
 
 - `crates/stackkey-core`: task model, validation, storage, order of execution. It does not call the operating system.
 - `crates/stackkey-cli`: command line for AI agents. `src-tauri/src/bin` starts it, so that Tauri packs it.
+- `crates/stackkey-flash`: bootloader protocol and Intel HEX files. Its tests simulate the bootloader.
+- `crates/stackkey-driver`: selects the WinUSB driver of Windows. The only crate with `unsafe`.
 - `crates/stackkey-script`: runs the script of a step: interpreter, time limit, stop, output.
 - `src-tauri`: window, tray, global shortcuts, synthetic input, USB device list.
 - `ui`: 3D scene and task editor.
@@ -16,6 +18,10 @@ Desktop app that gives a task to each of the three keys of the Drop + Stack Over
 Path of a key press: the pad sends F16/F17/F18 (`firmware/keymap.c`) → `pad.rs` →
 queue in `worker.rs` → `run_task` → `executor.rs`.
 The codes in `keymap.c` and `pad.rs` must be the same.
+
+Path of a flash: `flash.ts` → `flasher.rs` (finds the pad, driver, progress) → `stackkey-flash`.
+The bootloader command in `keymap.c` and `device.rs` must be the same. If you change `keymap.c`
+or `rules.mk`, also build the files in `firmware/prebuilt` again.
 
 ## Rules
 

@@ -35,8 +35,43 @@ export interface Task {
 }
 
 export type Config = { version: number; language: string } & Record<PadKey, Task>;
-/** A "factory" keyboard sends Ctrl, C and V. Its setup is necessary. */
-export type Device = "v1" | "v2" | "factory";
+
+export const MODELS = ["v2", "v1"] as const;
+export type Model = (typeof MODELS)[number];
+/** With the "factory" layout, the keyboard sends Ctrl, C and V. Its setup is necessary. */
+export type Layout = "stackkey" | "factory";
+export interface Device {
+  /** A keyboard with its initial firmware does not tell its model. */
+  model: Model | null;
+  layout: Layout;
+}
+
+/** The firmware that the user selected for the keyboard. */
+export interface FlashJob {
+  model: Model;
+  layout: Layout;
+  /** The user told us that the bootloader that is connected now is The Key. */
+  confirmed: boolean;
+}
+
+/** The step that a flash does now. The same types as in `flasher.rs`. */
+export type FlashEvent =
+  | { stage: "preparing" | "waiting" | "permission" | "erasing" | "starting" | "done" }
+  | { stage: "writing" | "checking"; percent: number }
+  | { stage: "failed"; reason: FlashProblem; detail: string };
+
+export type FlashProblem =
+  | "cancelled"
+  | "unconfirmed"
+  | "otherKeyboard"
+  | "several"
+  | "wrongModel"
+  | "timeout"
+  | "permission"
+  | "driver"
+  | "unreachable"
+  | "interrupted"
+  | "noReturn";
 
 export interface Snapshot {
   config: Config;

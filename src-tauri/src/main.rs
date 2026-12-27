@@ -7,6 +7,7 @@ mod commands;
 mod device;
 mod executor;
 mod firmware;
+mod flasher;
 mod language;
 mod pad;
 mod state;
@@ -22,8 +23,17 @@ use tauri_plugin_autostart::MacosLauncher;
 const HIDDEN_FLAG: &str = "--hidden";
 /// The same argument in the autostart entries of the first builds.
 const OLD_HIDDEN_FLAG: &str = "--gizli";
+/// With this argument, the app only selects the driver for the bootloader. It
+/// starts itself in this way to get administrator rights for only this step.
+#[cfg(windows)]
+const DRIVER_FLAG: &str = "--install-keyboard-driver";
 
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    if std::env::args().nth(1).as_deref() == Some(DRIVER_FLAG) {
+        let code = stackkey_driver::install().map_or_else(|error| error.code(), |()| 0);
+        std::process::exit(code);
+    }
     let result = tauri::Builder::default()
         // This plugin must be the first. A second start only shows the window.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -44,12 +54,15 @@ fn main() -> ExitCode {
             commands::set_autostart,
             commands::set_language,
             commands::open_firmware_folder,
+            commands::start_flash,
+            commands::cancel_flash,
             commands::show_proposals,
             commands::answer_proposal,
         ])
         .setup(|app| {
             let handle = app.handle();
             app.manage(state::AppState::load(handle)?);
+            app.manage(flasher::Flasher::default());
             app.manage(worker::Worker::start(handle.clone())?);
             pad::register(handle);
             tray::create(handle)?;
@@ -77,6 +90,14 @@ fn main() -> ExitCode {
                 // A click on the Dock icon opens a closed window again.
                 #[cfg(target_os = "macos")]
                 if let tauri::RunEvent::Reopen { .. } = event {
+                    tray::show_window(app);
+                }
+                // Without its firmware, the keyboard does not operate. Thus the flash
+                // must end before the app does.
+                if let tauri::RunEvent::ExitRequested { api, .. } = &event
+                    && app.state::<flasher::Flasher>().is_writing()
+                {
+                    api.prevent_exit();
                     tray::show_window(app);
                 }
                 if let tauri::RunEvent::Exit = event {
