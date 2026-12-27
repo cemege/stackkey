@@ -6,19 +6,60 @@
 // and V keys of the primary keyboard.
 #include QMK_KEYBOARD_H
 
+//
+// While the Stack Overflow key is held, C sets the lights to on or off and V changes the
+// light effect, the same as with the factory firmware.
+enum layers { TASKS, LIGHTS };
+
 const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
-    [0] = LAYOUT(KC_F16, KC_F17, KC_F18)
+    [TASKS]  = LAYOUT(KC_F16, KC_F17, KC_F18),
+    [LIGHTS] = LAYOUT(KC_TRNS, UG_TOGG, UG_NEXT)
 };
 
-// The factory light effect: one color, which goes through all colors in 43
-// seconds (256 steps of 169 ms). The other two values are the QMK defaults.
+// How long the computer sees F16. A shorter time is not visible on the 3D model.
+#define TAP_MS 50
+
+// The user pressed a light key while the Stack Overflow key was held.
+static bool light_key_used = false;
+
+bool process_record_user(uint16_t keycode, keyrecord_t *record) {
+    if (keycode != KC_F16) {
+        if (record->event.pressed && IS_LAYER_ON(LIGHTS)) {
+            light_key_used = true;
+        }
+        return true;
+    }
+    // The keyboard cannot know at the press if a light key comes next. Thus it sends
+    // F16 at the release, and only if there was no light key.
+    if (record->event.pressed) {
+        light_key_used = false;
+        layer_on(LIGHTS);
+    } else {
+        layer_off(LIGHTS);
+        if (!light_key_used) {
+            tap_code_delay(KC_F16, TAP_MS);
+        }
+    }
+    return false;
+}
+
+// The first light effect: one color, which goes through all colors in 43 seconds
+// (256 steps of 169 ms). The factory firmware does the same. The other two values are
+// the QMK defaults.
 const uint8_t RGBLED_RAINBOW_MOOD_INTERVALS[] PROGMEM = {169, 60, 30};
 
+// The memory has this value ("SKey") if the light settings in it are ours.
+#define SETTINGS_MARK 0x534B6579
+
 void keyboard_post_init_user(void) {
-    // Do not use the saved settings. The factory firmware can use other values.
-    rgblight_enable_noeeprom();
-    rgblight_mode_noeeprom(RGBLIGHT_MODE_RAINBOW_MOOD);
-    rgblight_sethsv_noeeprom(0, 255, RGBLIGHT_LIMIT_VAL);
+    // QMK already read the settings. Keep them, but not those of a different firmware.
+    if (eeconfig_read_user() == SETTINGS_MARK) {
+        return;
+    }
+    rgblight_enable();
+    rgblight_mode(RGBLIGHT_MODE_RAINBOW_MOOD);
+    rgblight_sethsv(0, 255, RGBLIGHT_LIMIT_VAL);
+    eeconfig_update_user(SETTINGS_MARK);
 }
 
 // Commands from the StackKey app, on the "raw HID" interface. `rules.mk` adds this

@@ -44,6 +44,8 @@ export interface Device {
   /** A keyboard with its initial firmware does not tell its model. */
   model: Model | null;
   layout: Layout;
+  /** The app has a newer version of the StackKey firmware. */
+  outdated: boolean;
 }
 
 /** The firmware that the user selected for the keyboard. */

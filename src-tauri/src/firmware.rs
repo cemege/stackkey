@@ -11,7 +11,7 @@ const V2_FACTORY: &str = include_str!("../../firmware/prebuilt/thekey_v2_factory
 
 /// The StackKey firmware, which comes from `firmware/keymap.c`, and the factory
 /// layout.
-const FILES: [(&str, &str); 8] = [
+const FILES: [(&str, &str); 9] = [
     ("thekey_v1_stackkey.hex", V1_STACKKEY),
     ("thekey_v2_stackkey.hex", V2_STACKKEY),
     ("thekey_v1_factory.hex", V1_FACTORY),
@@ -20,6 +20,7 @@ const FILES: [(&str, &str); 8] = [
     // code together with the firmware.
     ("LICENSE.txt", include_str!("../../firmware/LICENSE")),
     ("keymap.c", include_str!("../../firmware/keymap.c")),
+    ("config.h", include_str!("../../firmware/config.h")),
     ("rules.mk", include_str!("../../firmware/rules.mk")),
     ("README.txt", include_str!("../../firmware/README.md")),
 ];

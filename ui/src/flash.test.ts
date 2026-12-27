@@ -4,8 +4,8 @@ import type { Flash } from "./flash";
 import { openGuide } from "./guide";
 import type { Device, FlashEvent, FlashJob } from "./types";
 
-const NEW: Device = { model: null, layout: "factory" };
-const READY: Device = { model: "v2", layout: "stackkey" };
+const NEW: Device = { model: null, layout: "factory", outdated: false };
+const READY: Device = { model: "v2", layout: "stackkey", outdated: false };
 
 function setup(device: Device | null = NEW, start = vi.fn(async (_job: FlashJob) => {})) {
   let send: (event: FlashEvent) => void = () => {};
@@ -60,6 +60,14 @@ test("a keyboard with the firmware can go back to its factory keys", async () =>
   click("Go back to Ctrl, C and V");
   await vi.waitFor(() => expect(flash.start).toHaveBeenCalled());
   expect(flash.start.mock.calls).toEqual([[{ model: "v2", layout: "factory", confirmed: false }]]);
+});
+
+test("the app offers an update for an old firmware", async () => {
+  const { flash, panel, click } = setup({ ...READY, outdated: true });
+  expect(panel.textContent).toContain("A new version of the keyboard firmware is available.");
+  click("Update the keyboard");
+  await vi.waitFor(() => expect(flash.start).toHaveBeenCalled());
+  expect(flash.start.mock.calls).toEqual([[{ model: "v2", layout: "stackkey", confirmed: false }]]);
 });
 
 test("the user cannot close the window while the app writes", async () => {

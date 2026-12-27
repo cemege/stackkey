@@ -20,8 +20,9 @@ queue in `worker.rs` → `run_task` → `executor.rs`.
 The codes in `keymap.c` and `pad.rs` must be the same.
 
 Path of a flash: `flash.ts` → `flasher.rs` (finds the pad, driver, progress) → `stackkey-flash`.
-The bootloader command in `keymap.c` and `device.rs` must be the same. If you change `keymap.c`
-or `rules.mk`, also build the files in `firmware/prebuilt` again.
+The bootloader command in `keymap.c` and `device.rs` must be the same. If you change `keymap.c`,
+`config.h` or `rules.mk`, increase the version in `config.h` and `device.rs`, run the test in
+`firmware/test`, and build the files in `firmware/prebuilt` again.
 
 ## Rules
 

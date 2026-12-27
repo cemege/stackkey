@@ -13,6 +13,10 @@ const RAW_HID: u16 = 0xFF60;
 const COMMAND_BOOTLOADER: u8 = 0x01;
 const BOOTLOADER_TEXT: &[u8] = b"StackKey\0";
 
+/// The version of the `StackKey` firmware in `firmware/prebuilt`. The keyboard reports
+/// it in the low byte of its USB version. `firmware/config.h` must have the same number.
+const FIRMWARE_VERSION: u8 = 1;
+
 /// The size of a "raw HID" report.
 const REPORT: usize = 32;
 
@@ -43,6 +47,8 @@ pub struct Device {
     /// Builder. Then the app cannot know the model.
     pub model: Option<Model>,
     pub layout: Layout,
+    /// The app has a newer version of the `StackKey` firmware.
+    pub outdated: bool,
 }
 
 /// Finds the pad in the list of USB devices from the operating system. Does not
@@ -81,11 +87,18 @@ fn identify_device(device: &DeviceInfo) -> Option<Device> {
         device.product_id(),
         device.product_string().unwrap_or_default(),
         device.usage_page(),
+        device.release_number(),
     )
 }
 
 /// Identifies one interface of a USB device.
-fn identify(vendor: u16, product: u16, name: &str, usage_page: u16) -> Option<Device> {
+fn identify(
+    vendor: u16,
+    product: u16,
+    name: &str,
+    usage_page: u16,
+    release: u16,
+) -> Option<Device> {
     let model = match (vendor, product, name.trim()) {
         (DROP, 0x0002, _) => Some(Model::V1),
         (DROP, 0x000E, _) => Some(Model::V2),
@@ -97,7 +110,12 @@ fn identify(vendor: u16, product: u16, name: &str, usage_page: u16) -> Option<De
     } else {
         Layout::Factory
     };
-    Some(Device { model, layout })
+    let [_, version] = release.to_be_bytes();
+    Some(Device {
+        model,
+        layout,
+        outdated: layout == Layout::StackKey && version < FIRMWARE_VERSION,
+    })
 }
 
 /// The pad has more than one interface. Only one of them shows the `StackKey` layout.
@@ -111,45 +129,68 @@ mod tests {
 
     const KEYBOARD: u16 = 0x0001;
 
+    /// The USB version of a V2 with the current firmware.
+    const CURRENT: u16 = 0x0200 + FIRMWARE_VERSION as u16;
+
     #[test]
     fn the_app_knows_the_model_and_the_layout() {
-        let device = |model, layout| Some(Device { model, layout });
-        let (v1, v2) = (Some(Model::V1), Some(Model::V2));
-        assert_eq!(
-            identify(DROP, 0x0002, "", KEYBOARD),
-            device(v1, Layout::Factory)
-        );
-        assert_eq!(
-            identify(DROP, 0x000E, "", KEYBOARD),
-            device(v2, Layout::Factory)
-        );
-        assert_eq!(
-            identify(DROP, 0x000E, "", RAW_HID),
-            device(v2, Layout::StackKey)
-        );
-        assert_eq!(
-            identify(0xFEED, 0x6060, "keyboard", KEYBOARD),
-            device(None, Layout::Factory)
-        );
+        for (vendor, product, name, page, model, layout) in [
+            (DROP, 0x0002, "", KEYBOARD, Some(Model::V1), Layout::Factory),
+            (DROP, 0x000E, "", KEYBOARD, Some(Model::V2), Layout::Factory),
+            (DROP, 0x000E, "", RAW_HID, Some(Model::V2), Layout::StackKey),
+            (0xFEED, 0x6060, "keyboard", KEYBOARD, None, Layout::Factory),
+        ] {
+            let device = identify(vendor, product, name, page, CURRENT).unwrap();
+            let expected = Device {
+                model,
+                layout,
+                outdated: false,
+            };
+            assert_eq!(device, expected);
+        }
     }
 
     #[test]
     fn other_keyboards_are_not_the_pad() {
-        assert_eq!(
-            identify(DROP, 0x0003, "Another Drop keyboard", RAW_HID),
-            None
-        );
-        assert_eq!(identify(0xFEED, 0x6060, "Some other board", KEYBOARD), None);
-        assert_eq!(identify(0x046D, 0xC53F, "USB Receiver", KEYBOARD), None);
+        for (vendor, product, name, page) in [
+            (DROP, 0x0003, "Another Drop keyboard", RAW_HID),
+            (0xFEED, 0x6060, "Some other board", KEYBOARD),
+            (0x046D, 0xC53F, "USB Receiver", KEYBOARD),
+        ] {
+            assert_eq!(identify(vendor, product, name, page, CURRENT), None);
+        }
+    }
+
+    #[test]
+    fn only_an_old_stackkey_firmware_needs_an_update() {
+        let outdated = |page, release| identify(DROP, 0x000E, "", page, release).unwrap().outdated;
+        // The first firmware did not have a version of its own.
+        assert!(outdated(RAW_HID, 0x0200));
+        assert!(!outdated(RAW_HID, CURRENT));
+        assert!(!outdated(RAW_HID, CURRENT + 1));
+        assert!(!outdated(KEYBOARD, 0x0200));
     }
 
     #[test]
     fn one_interface_is_sufficient_to_find_the_stackkey_layout() {
-        let interfaces =
-            [KEYBOARD, RAW_HID, KEYBOARD].map(|page| identify(DROP, 0x000E, "", page).unwrap());
+        let interfaces = [KEYBOARD, RAW_HID, KEYBOARD]
+            .map(|page| identify(DROP, 0x000E, "", page, CURRENT).unwrap());
         let pad = combine(interfaces.into_iter()).unwrap();
         assert_eq!(pad.layout, Layout::StackKey);
         assert_eq!(combine([].into_iter()), None);
+    }
+
+    #[test]
+    fn the_app_knows_the_version_of_its_firmware() {
+        let config = include_str!("../../firmware/config.h");
+        let line = format!("#define STACKKEY_FIRMWARE {FIRMWARE_VERSION}\n");
+        assert!(config.replace("\r\n", "\n").contains(&line));
+        for (model, product, release) in [(Model::V1, 0x02, 0x01), (Model::V2, 0x0E, 0x02)] {
+            let image = crate::firmware::image(model, Layout::StackKey).unwrap();
+            // Vendor, product and version, as in the USB device descriptor.
+            let ids = [0x9B, 0x35, product, 0x00, FIRMWARE_VERSION, release];
+            assert!(image.bytes().windows(ids.len()).any(|part| part == ids));
+        }
     }
 
     #[test]

@@ -73,10 +73,11 @@ async function start(): Promise<void> {
   const status = h("button", { type: "button", className: "chip" });
   let working = false;
   const showStatus = () => {
-    const ready = working || state.device?.layout === "stackkey";
+    const update = state.device?.outdated ?? false;
+    const ready = !update && (working || state.device?.layout === "stackkey");
     status.classList.toggle("ready", ready);
     status.textContent = t(
-      ready ? "status.ready" : state.device ? "status.setup" : "status.missing",
+      update ? "status.update" : ready ? "status.ready" : state.device ? "status.setup" : "status.missing",
     );
   };
   status.onclick = async () => {

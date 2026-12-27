@@ -7,6 +7,14 @@ the repository have the license GPL-3.0-or-later. These files come from
 With `keymap.c`, the keys send F16, F17 and F18, from left to right. The lights slowly go
 through all colors, the same as with the factory firmware.
 
+| Keys | Function |
+| --- | --- |
+| Hold Stack Overflow, press C | Sets the lights to on or off |
+| Hold Stack Overflow, press V | Changes the light effect |
+
+The keyboard keeps these settings when you disconnect the cable. Because the Stack Overflow
+key can start such a combination, the keyboard sends its F16 when you release the key.
+
 `rules.mk` adds a second USB interface ("raw HID"). The app uses it for one command, which
 starts the bootloader. Thus a subsequent installation needs no manual step. The keyboard
 sends no data through this interface.
@@ -20,18 +28,25 @@ sends no data through this interface.
 The `factory` files contain the default QMK layout for these keyboards. The keys then
 send Ctrl, C and V again. But these files are not a copy of the initial firmware.
 
-There was no test of these files on a real keyboard.
+The first version of the V2 file operates on a real keyboard. There was no test of the other
+files on a real keyboard.
+
+If you change the firmware, increase the version in `config.h`. The app then offers an update.
 
 ## How to build the files
 
 The files in `prebuilt/` come from QMK commit `6edd6171afbf32db7149817868f47aadf6259ebe`.
 
 1. Get this version of QMK.
-2. Copy `keymap.c` and `rules.mk` to `keyboards/drop/thekey/keymaps/stackkey/`.
+2. Copy `keymap.c`, `config.h` and `rules.mk` to `keyboards/drop/thekey/keymaps/stackkey/`.
 3. Run these commands:
 
         make drop/thekey/v2:stackkey   # or v1
         make drop/thekey/v2:default    # the "factory" file
+
+## How to test the keymap
+
+The test in `test/` operates on a computer, without QMK. Its first lines show the command.
 
 ## LUFA
 
