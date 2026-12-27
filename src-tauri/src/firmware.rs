@@ -1,30 +1,38 @@
 use std::{fs, io, path::Path};
 
+use stackkey_flash::{Image, ImageError};
+
+use crate::device::{Layout, Model};
+
+const V1_STACKKEY: &str = include_str!("../../firmware/prebuilt/thekey_v1_stackkey.hex");
+const V2_STACKKEY: &str = include_str!("../../firmware/prebuilt/thekey_v2_stackkey.hex");
+const V1_FACTORY: &str = include_str!("../../firmware/prebuilt/thekey_v1_factory.hex");
+const V2_FACTORY: &str = include_str!("../../firmware/prebuilt/thekey_v2_factory.hex");
+
 /// The StackKey firmware, which comes from `firmware/keymap.c`, and the factory
 /// layout.
-const FILES: [(&str, &[u8]); 7] = [
-    (
-        "thekey_v1_stackkey.hex",
-        include_bytes!("../../firmware/prebuilt/thekey_v1_stackkey.hex"),
-    ),
-    (
-        "thekey_v2_stackkey.hex",
-        include_bytes!("../../firmware/prebuilt/thekey_v2_stackkey.hex"),
-    ),
-    (
-        "thekey_v1_factory.hex",
-        include_bytes!("../../firmware/prebuilt/thekey_v1_factory.hex"),
-    ),
-    (
-        "thekey_v2_factory.hex",
-        include_bytes!("../../firmware/prebuilt/thekey_v2_factory.hex"),
-    ),
+const FILES: [(&str, &str); 8] = [
+    ("thekey_v1_stackkey.hex", V1_STACKKEY),
+    ("thekey_v2_stackkey.hex", V2_STACKKEY),
+    ("thekey_v1_factory.hex", V1_FACTORY),
+    ("thekey_v2_factory.hex", V2_FACTORY),
     // QMK has the GPL license. Thus the user must get the license and the source
     // code together with the firmware.
-    ("LICENSE.txt", include_bytes!("../../firmware/LICENSE")),
-    ("keymap.c", include_bytes!("../../firmware/keymap.c")),
-    ("README.txt", include_bytes!("../../firmware/README.md")),
+    ("LICENSE.txt", include_str!("../../firmware/LICENSE")),
+    ("keymap.c", include_str!("../../firmware/keymap.c")),
+    ("rules.mk", include_str!("../../firmware/rules.mk")),
+    ("README.txt", include_str!("../../firmware/README.md")),
 ];
+
+/// Returns the firmware for a model and a layout.
+pub fn image(model: Model, layout: Layout) -> Result<Image, ImageError> {
+    Image::from_hex(match (model, layout) {
+        (Model::V1, Layout::StackKey) => V1_STACKKEY,
+        (Model::V2, Layout::StackKey) => V2_STACKKEY,
+        (Model::V1, Layout::Factory) => V1_FACTORY,
+        (Model::V2, Layout::Factory) => V2_FACTORY,
+    })
+}
 
 /// Writes the firmware files into `directory`. Then QMK Toolbox can open them.
 pub fn export(directory: &Path) -> io::Result<()> {
@@ -39,51 +47,25 @@ pub fn export(directory: &Path) -> io::Result<()> {
 mod tests {
     use super::*;
 
-    /// Space for the firmware in the `ATmega32U4`, without the bootloader.
-    const FLASH: usize = 28 * 1024;
-
-    /// Reads an Intel HEX file and checks each line of it.
-    fn memory(content: &[u8]) -> Vec<u8> {
-        let mut memory = Vec::new();
-        let mut lines = str::from_utf8(content).unwrap().lines().peekable();
-        while let Some(line) = lines.next() {
-            let digits = line.strip_prefix(':').unwrap();
-            let bytes: Vec<u8> = (0..digits.len())
-                .step_by(2)
-                .map(|start| u8::from_str_radix(&digits[start..start + 2], 16).unwrap())
-                .collect();
-            let sum = bytes.iter().fold(0_u8, |sum, byte| sum.wrapping_add(*byte));
-            assert_eq!(sum, 0, "bad checksum in {line}");
-            let [length, high, low, kind, data @ .., _] = bytes.as_slice() else {
-                panic!("short line {line}");
-            };
-            assert_eq!(usize::from(*length), data.len());
-            if lines.peek().is_none() {
-                assert_eq!(*kind, 1, "the end of the file is missing");
-            } else {
-                assert_eq!(*kind, 0, "unknown record in {line}");
-                let start = usize::from(u16::from_be_bytes([*high, *low]));
-                memory.resize(memory.len().max(start + data.len()), 0xFF);
-                memory[start..start + data.len()].copy_from_slice(data);
-            }
-        }
-        memory
-    }
-
     #[test]
-    fn each_firmware_file_is_complete_and_has_the_correct_keys() {
+    fn each_image_is_for_the_correct_model_and_layout() {
         // USB codes of the keys, two bytes for each key.
         let stackkey = [0x6B, 0, 0x6C, 0, 0x6D, 0]; // F16, F17, F18
         let factory = [0xE0, 0, 0x06, 0, 0x19, 0]; // Ctrl, C, V
-        let firmware = FILES.iter().filter(|(name, _)| name.starts_with("thekey"));
-        for (name, content) in firmware.clone() {
-            let memory = memory(content);
-            assert!(memory.len() <= FLASH, "{name} is too large");
-            let has = |keys: &[u8]| memory.windows(keys.len()).any(|part| part == keys);
-            assert_eq!(has(&stackkey), name.contains("stackkey"), "{name}");
-            assert_eq!(has(&factory), name.contains("factory"), "{name}");
+        // The start of the HID report descriptor of the "raw HID" interface.
+        let raw_hid = [0x06, 0x60, 0xFF, 0x09, 0x61];
+        for (model, product) in [(Model::V1, 0x02), (Model::V2, 0x0E)] {
+            for layout in [Layout::StackKey, Layout::Factory] {
+                let image = image(model, layout).unwrap();
+                let has = |part: &[u8]| image.bytes().windows(part.len()).any(|w| w == part);
+                let ours = layout == Layout::StackKey;
+                assert!(has(&[0x9B, 0x35, product, 0x00]), "{model:?} {layout:?}");
+                assert_eq!(has(&stackkey), ours, "{model:?} {layout:?}");
+                assert_eq!(has(&factory), !ours, "{model:?} {layout:?}");
+                assert_eq!(has(&raw_hid), ours, "{model:?} {layout:?}");
+                assert_eq!(has(b"StackKey\0"), ours, "{model:?} {layout:?}");
+            }
         }
-        assert_eq!(firmware.count(), 4);
     }
 
     #[test]
@@ -94,7 +76,11 @@ mod tests {
         fs::write(folder.join(FILES[0].0), "old").unwrap();
         export(&folder).unwrap();
         for (name, content) in FILES {
-            assert_eq!(fs::read(folder.join(name)).unwrap(), content, "{name}");
+            assert_eq!(
+                fs::read_to_string(folder.join(name)).unwrap(),
+                content,
+                "{name}"
+            );
         }
     }
 }

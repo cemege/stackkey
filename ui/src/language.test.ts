@@ -29,8 +29,8 @@ test("values replace their placeholders one time", () => {
 });
 
 test("elements replace their placeholders", () => {
-  const file = {} as Node;
-  const parts = withNodes("guide.step2", { file });
+  const link = {} as Node;
+  const parts = withNodes("guide.manualSteps", { link });
   expect(parts).toHaveLength(3);
-  expect(parts[1]).toBe(file);
+  expect(parts[1]).toBe(link);
 });

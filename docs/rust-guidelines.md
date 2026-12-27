@@ -42,9 +42,23 @@ A script is the one step that can do all that the user can do. These rules apply
 - Do not give a script more rights than the app has.
 - Keep the output in the memory only. Do not write it to a log or a file.
 
+## Firmware
+
+These rules apply to `stackkey-flash` and `flasher.rs`:
+
+- Write only the files in `firmware/prebuilt`. The window selects a model and a layout. It
+  cannot send a file.
+- The bootloader does not tell the name of the keyboard. Write only if the app saw The Key
+  disconnect, or if the user confirmed the keyboard.
+- Before a full erase, the bootloader refuses to read the memory. Thus a backup of the old
+  firmware is not possible.
+- Read the memory after each write and compare it.
+- Use administrator rights only to select the driver, in a separate process without input.
+
 ## Security
 
-- Do not use `unsafe` in our crates.
+- Do not use `unsafe` in our crates. The one exception is `stackkey-driver`, because Windows
+  gives the functions for drivers only as a C interface. Write a `SAFETY` comment for each use.
 - Open only `http` and `https` addresses.
 - The window can call only the commands that `capabilities/main.json` permits.
   [Tauri capabilities](https://v2.tauri.app/security/capabilities/)

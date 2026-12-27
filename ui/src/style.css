@@ -127,6 +127,18 @@ small { display: block; margin-top: 5px; color: var(--soft); font-size: 13px; }
 .guide .setting select { width: auto; }
 .guide input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent); }
 
+.guide details { margin: 18px 0; color: var(--soft); }
+.guide summary { cursor: pointer; }
+.guide [hidden] { display: none; }
+
+.flash p { user-select: text; }
+.flash fieldset { display: grid; gap: 8px; margin: 0 0 16px; padding: 0; border: 0; }
+.flash legend { margin-bottom: 8px; padding: 0; }
+.flash fieldset label { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.flash fieldset label:has(:checked) { border-color: var(--accent); }
+.flash input[type="radio"] { width: 18px; height: 18px; margin: 0; padding: 0; accent-color: var(--accent); }
+.flash progress { width: 100%; height: 10px; accent-color: var(--accent); }
+
 .guide h3 { margin-bottom: 0; }
 .guide .stack p { margin: 0; }
 .approval h2:focus { outline: none; }

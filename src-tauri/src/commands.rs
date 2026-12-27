@@ -12,6 +12,7 @@ use tauri_plugin_dialog::DialogExt as _;
 use crate::{
     device::{self, Device},
     firmware,
+    flasher::{Flasher, Job},
     state::AppState,
     tray::TrayMenu,
     worker::Worker,
@@ -113,6 +114,19 @@ pub fn open_firmware_folder(app: AppHandle) -> Result<(), String> {
         .join("firmware");
     firmware::export(&directory).map_err(|error| error.to_string())?;
     open::that_detached(directory).map_err(|error| error.to_string())
+}
+
+/// Starts to write firmware to the pad. The app sends the progress as events. The
+/// window selects only the model and the layout, and cannot send a file.
+#[tauri::command]
+pub fn start_flash(app: AppHandle, flasher: State<'_, Flasher>, job: Job) -> Result<(), String> {
+    flasher.start(&app, job).map_err(|error| error.to_string())
+}
+
+/// Stops the flash if it did not start to write.
+#[tauri::command]
+pub fn cancel_flash(flasher: State<'_, Flasher>) {
+    flasher.cancel();
 }
 
 /// Returns the proposals of other programs that wait for an answer.

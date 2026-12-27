@@ -15,6 +15,8 @@ fn main() {
         "set_autostart",
         "set_language",
         "open_firmware_folder",
+        "start_flash",
+        "cancel_flash",
         "show_proposals",
         "answer_proposal",
     ]);

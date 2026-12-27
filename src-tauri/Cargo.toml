@@ -25,8 +25,12 @@ tauri-plugin-single-instance = "2.5"
 thiserror = "2"
 stackkey-cli = { path = "../crates/stackkey-cli" }
 stackkey-core = { path = "../crates/stackkey-core" }
+stackkey-flash = { path = "../crates/stackkey-flash" }
 stackkey-script = { path = "../crates/stackkey-script" }
 serde_json = "1.0.157"
+
+[target.'cfg(windows)'.dependencies]
+stackkey-driver = { path = "../crates/stackkey-driver" }
 
 [dev-dependencies]
 tempfile = "3"
