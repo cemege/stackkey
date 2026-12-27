@@ -1,9 +1,8 @@
-use std::{
-    path::Path,
-    sync::{Mutex, MutexGuard, PoisonError},
-};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use stackkey_core::{Config, Decision, Inbox, LoadOutcome, PadKey, Proposal, Store, Task};
+use stackkey_core::{
+    Config, Decision, Inbox, LoadOutcome, PadKey, Proposal, Store, StoreError, Task,
+};
 use tauri::{AppHandle, Manager as _};
 
 use crate::language::Language;
@@ -23,11 +22,11 @@ pub struct AppState {
 impl AppState {
     /// Reads the settings from the configuration directory of the user.
     pub fn load(app: &AppHandle) -> Result<Self, Box<dyn std::error::Error>> {
-        Self::open(&app.path().app_config_dir()?)
+        let directory = app.path().app_config_dir()?;
+        Ok(Self::open(Store::new(&directory), Inbox::new(&directory))?)
     }
 
-    fn open(directory: &Path) -> Result<Self, Box<dyn std::error::Error>> {
-        let store = Store::new(directory);
+    fn open(store: Store, inbox: Inbox) -> Result<Self, StoreError> {
         let mut notices = Vec::new();
         let config = match store.load()? {
             LoadOutcome::Loaded(config) => config,
@@ -43,7 +42,7 @@ impl AppState {
         };
         Ok(Self {
             store,
-            inbox: Inbox::new(directory),
+            inbox,
             config: Mutex::new(config),
             notices: Mutex::new(notices),
             shown: Mutex::default(),
@@ -139,6 +138,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 #[cfg(test)]
 mod tests {
+    use std::{fs, path::Path};
+
     use stackkey_core::{ProposalStatus, Step};
 
     use super::*;
@@ -150,11 +151,79 @@ mod tests {
         }
     }
 
+    fn open(directory: &Path) -> AppState {
+        AppState::open(Store::new(directory), Inbox::new(directory)).unwrap()
+    }
+
+    #[test]
+    fn saved_changes_are_there_after_a_restart() {
+        let directory = tempfile::tempdir().unwrap();
+        let state = open(directory.path());
+        assert_eq!(state.config(), Config::default());
+        state.save_task(PadKey::C, task("New")).unwrap();
+        state.save_language("tr").unwrap();
+        assert_eq!(state.task(PadKey::C), task("New"));
+
+        let restarted = open(directory.path());
+        assert_eq!(restarted.config(), state.config());
+        assert_eq!(restarted.config().language(), "tr");
+        assert_eq!(restarted.notices(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_refused_task_changes_nothing() {
+        let directory = tempfile::tempdir().unwrap();
+        let state = open(directory.path());
+        state.save_task(PadKey::C, task("Old")).unwrap();
+        assert!(state.save_task(PadKey::C, task("")).is_err());
+        assert_eq!(state.task(PadKey::C), task("Old"));
+        assert_eq!(open(directory.path()).task(PadKey::C), task("Old"));
+    }
+
+    #[test]
+    fn the_memory_does_not_change_when_the_disk_refuses() {
+        let directory = tempfile::tempdir().unwrap();
+        let folder = directory.path().join("settings");
+        let state = open(&folder);
+        // A file with the name of the folder makes each save fail.
+        fs::write(&folder, "").unwrap();
+        assert!(state.save_task(PadKey::C, task("New")).is_err());
+        assert!(state.save_language("tr").is_err());
+        assert_eq!(state.config(), Config::default());
+    }
+
+    #[test]
+    fn a_damaged_file_gives_the_defaults_and_a_notice() {
+        let directory = tempfile::tempdir().unwrap();
+        let state = open(directory.path());
+        state.save_task(PadKey::C, task("New")).unwrap();
+        let file = fs::read_dir(directory.path())
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        fs::write(&file, "{").unwrap();
+
+        let state = open(directory.path());
+        assert_eq!(state.config(), Config::default());
+        let backup = fs::read_dir(directory.path())
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let notices = state.notices();
+        assert_eq!(notices.len(), 1);
+        assert!(notices[0].contains(&backup.display().to_string()));
+        assert_eq!(fs::read_to_string(backup).unwrap(), "{");
+    }
+
     #[test]
     fn only_an_approval_changes_the_task() {
         for decision in [Decision::Approved, Decision::Rejected] {
             let directory = tempfile::tempdir().unwrap();
-            let state = AppState::open(directory.path()).unwrap();
+            let state = open(directory.path());
             let old = state.task(PadKey::C);
             let inbox = Inbox::new(directory.path());
             let proposal = inbox.submit(PadKey::C, task("New")).unwrap();
@@ -180,7 +249,7 @@ mod tests {
     #[test]
     fn an_approval_applies_to_the_task_that_the_user_read() {
         let directory = tempfile::tempdir().unwrap();
-        let state = AppState::open(directory.path()).unwrap();
+        let state = open(directory.path());
         let inbox = Inbox::new(directory.path());
         let read = inbox.submit(PadKey::V, task("Read")).unwrap();
         state.show_proposals();
