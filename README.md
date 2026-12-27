@@ -17,9 +17,20 @@ when you press the real keys.
 The app is in English and Turkish. Select the language at the top of the window.
 You can [add a language](CONTRIBUTING.md#add-a-language) with one file.
 
+## Installing
+
+Download the file for your system from [Releases](../../releases). The installers do not have
+a paid certificate. Thus Windows and macOS show a warning the first time.
+
+- **Windows 10 and 11**: run `StackKey_…_x64-setup.exe`. If SmartScreen shows "Windows
+  protected your PC", click **More info**. Then click **Run anyway**.
+- **macOS 13 and later** (Apple silicon and Intel): open `StackKey_…_universal.dmg` and drag
+  StackKey to Applications. macOS blocks the first start. Go to System Settings > Privacy &
+  Security and click **Open Anyway**.
+
 ## Getting started
 
-1. Build the app as described below.
+1. Install the app as described above.
 2. Open the app and click the keyboard status at the top right.
 3. Do the steps in that window. They install a small firmware on the macropad. You do this
    only one time.
