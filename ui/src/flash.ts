@@ -1,6 +1,6 @@
 import { h } from "./dom";
 import { t } from "./language";
-import { MODELS, type Device, type FlashEvent, type FlashJob, type Model } from "./types";
+import { MODELS, type Device, type FlashEvent, type FlashJob, type FlashProblem, type Model } from "./types";
 
 /** The connection to the app. */
 export interface Flash {
@@ -15,6 +15,12 @@ export interface Flash {
 
 /** In the state "writing", the keyboard has no complete firmware. */
 export type PanelState = "idle" | "busy" | "writing";
+
+/**
+ * After these problems, the bootloader that is connected is The Key: the user confirms
+ * it with the button, or the app already saw the keyboard start its bootloader.
+ */
+const SURE: FlashProblem[] = ["unconfirmed", "permission", "driver", "interrupted"];
 
 /** The part of the setup window that writes the firmware to the keyboard. */
 export class FlashPanel {
@@ -150,8 +156,7 @@ export class FlashPanel {
     this.showProblem(
       t(`flash.failed.${reason}`),
       detail,
-      // After an interrupted flash, the bootloader that is connected is our keyboard.
-      { ...job, confirmed: reason === "unconfirmed" || reason === "interrupted" },
+      { ...job, confirmed: SURE.includes(reason) },
       reason === "unconfirmed",
     );
   }
