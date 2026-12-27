@@ -1,54 +1,62 @@
-# StackKey
+<p align="center">
+  <img src="src-tauri/icons/icon.png" width="112" alt="The StackKey icon">
+</p>
 
-Give the three keys of the Drop + Stack Overflow **The Key** macropad a job.
-A desktop app for Windows and macOS, written in Rust. [Türkçe](README.tr.md)
+<h1 align="center">StackKey</h1>
 
-![The macropad floating in space, lit from inside](docs/screenshot.png)
+Give a task to each of the three keys of the Drop + Stack Overflow **The Key** macropad.
+StackKey is a desktop app for Windows and macOS. It is written in Rust.
 
-One press can run several steps in order: press a shortcut, type text, open an app,
-file or website, start a program with arguments, press a media key, or wait.
-The pad on screen is a 3D model you can spin with the mouse, and its keys move with
-the real ones.
+![The macropad floats in space, with light inside its case](docs/screenshot.png)
 
-The interface is in Turkish for now. Translations are welcome.
+One key press can do several steps in sequence. A step can press a shortcut, type text,
+open an app, a file or a website, start a program with arguments, press a media key, or wait.
+The macropad on the screen is a 3D model. You can turn it with the mouse. Its keys move
+when you press the real keys.
+
+The app is in English and Turkish. Select the language at the top of the window.
+You can [add a language](CONTRIBUTING.md#add-a-language) with one file.
 
 ## Getting started
 
 1. Build the app as described below.
-2. Open it and click the keyboard status at the top right. The steps there put a small
-   firmware on the pad, once. Out of the box the pad sends plain Ctrl, C and V, which
-   the computer cannot tell apart from your main keyboard.
-3. Click a key, edit its task, save.
+2. Open the app and click the keyboard status at the top right.
+3. Do the steps in that window. They install a small firmware on the macropad. You do this
+   only one time.
+4. Click a key, change its task, and save.
 
-Closing the window leaves the app running in the tray.
+The firmware is necessary because the factory firmware sends only Ctrl, C and V. The
+computer cannot know if these keys come from the macropad or from your main keyboard.
 
-On macOS, shortcuts and typed text need permission under System Settings > Privacy &
+When you close the window, the app continues to run in the tray.
+
+On macOS, shortcuts and typed text need a permission. Give it in System Settings > Privacy &
 Security > Accessibility.
 
 ## Building
 
-You need Rust 1.95 or later, Node 22 or later and
-[Tauri's prerequisites](https://v2.tauri.app/start/prerequisites/).
+You need Rust 1.95 or later, Node 22 or later and the
+[Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
 
     npm --prefix ui ci
     ui/node_modules/.bin/tauri build
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development.
+[CONTRIBUTING.md](CONTRIBUTING.md) tells you how to develop the app.
 
 ## Safety
 
-- The app never connects to the internet.
-- Programs are started without a shell, and only `http(s)` addresses are opened.
-- Tasks are stored on your computer as plain text, so do not put passwords in them.
+- The app does not connect to the internet.
+- The app starts programs without a shell. It opens only `http` and `https` addresses.
+- The app keeps your tasks on your computer as plain text. Do not put passwords in them.
 
 ## License
 
-[GPL-3.0-or-later](LICENSE): you may use, change and share StackKey, and versions you
-distribute have to stay open source under the same terms. The [`firmware`](firmware)
-folder is based on QMK and licensed under GPL-2.0-or-later.
-The switch and keycap meshes come from two MIT-licensed projects, credited in
-[`ui/src/assets`](ui/src/assets/README.md).
+[GPL-3.0-or-later](LICENSE): you can use, change and share StackKey. If you distribute your
+version, you must publish its source under the same terms. The [`firmware`](firmware) folder
+is based on QMK and has the GPL-2.0-or-later license.
+The 3D parts of the switches and keycaps come from two projects with the MIT license.
+[`ui/src/assets`](ui/src/assets/README.md) gives credit to them.
 
-This is an unofficial project. It is not affiliated with or endorsed by Stack Overflow
-or Drop. Their names and logos belong to them and appear only to depict the product;
-the license does not cover them.
+This is not an official project. Stack Overflow and Drop do not support or approve it.
+Their names and logos belong to them, and are here only to show the product. The license
+does not include them.

@@ -10,11 +10,11 @@ use tauri::{AppHandle, Emitter as _, Manager as _};
 
 use crate::{executor::DesktopExecutor, state::AppState};
 
-/// Event sent to the window when a task starts or ends.
+/// The window gets this event when a task starts or ends.
 const TASK_EVENT: &str = "pad-task";
 
-/// Presses that may wait behind a running task. More than this are dropped, so
-/// hammering a key cannot build up minutes of work.
+/// Maximum number of key presses that wait while a task runs. The app ignores
+/// more presses. Thus a long sequence of tasks cannot collect.
 const QUEUE: usize = 4;
 
 #[derive(Debug, Clone, Serialize)]
@@ -25,7 +25,7 @@ enum TaskEvent {
     Failed { key: PadKey, message: String },
 }
 
-/// Runs tasks one at a time, away from the window's thread.
+/// Runs the tasks one after the other in a background thread.
 #[derive(Debug)]
 pub struct Worker {
     queue: SyncSender<PadKey>,
@@ -38,13 +38,14 @@ impl Worker {
         thread::Builder::new().name("tasks".into()).spawn(move || {
             let mut executor = DesktopExecutor::new(app.clone());
             for key in requests {
-                let task = app.state::<AppState>().task(key);
+                let state = app.state::<AppState>();
+                let task = state.task(key);
                 report(&app, &TaskEvent::Started { key });
                 let event = match run_task(&task, &mut executor) {
                     Ok(()) => TaskEvent::Done { key },
                     Err(error) => TaskEvent::Failed {
                         key,
-                        message: error.to_string(),
+                        message: state.language().step_error(&error),
                     },
                 };
                 report(&app, &event);
@@ -53,18 +54,20 @@ impl Worker {
         Ok(Self { queue })
     }
 
-    /// Queues the task of `key`.
+    /// Adds the task of `key` to the queue.
     pub fn request(&self, key: PadKey) {
         match self.queue.try_send(key) {
             Ok(()) => {}
-            Err(TrySendError::Full(_)) => log::info!("queue full, press ignored"),
-            Err(TrySendError::Disconnected(_)) => log::error!("task thread has stopped"),
+            Err(TrySendError::Full(_)) => {
+                log::info!("the queue is full, the app ignores this press");
+            }
+            Err(TrySendError::Disconnected(_)) => log::error!("the task thread does not run"),
         }
     }
 }
 
 fn report(app: &AppHandle, event: &TaskEvent) {
     if let Err(error) = app.emit(TASK_EVENT, event) {
-        log::warn!("could not tell the window about a task: {error}");
+        log::warn!("cannot send the task event to the window: {error}");
     }
 }

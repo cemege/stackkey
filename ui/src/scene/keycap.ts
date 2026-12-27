@@ -6,10 +6,10 @@ import { SWITCH } from "./body";
 import type { Parts } from "./parts";
 
 const CREAM = "#eae1c8";
-/** Half the width of the face the legend is printed on. */
+/** Half of the width of the top face, which has the legend. */
 const FACE = 0.354;
 
-/** Has to be loaded before a legend is painted. */
+/** Load this font before you make a keycap. */
 export const LEGEND_FONT = "700 1px 'Figtree Variable'";
 
 function legend(key: PadKey): CanvasTexture {
@@ -36,7 +36,7 @@ function legend(key: PadKey): CanvasTexture {
   return texture;
 }
 
-/** A tray with a fanned stack of sheets, as on the real key. */
+/** Draws the symbol of the real key: a tray with sheets above it. */
 function drawStack(g: CanvasRenderingContext2D, size: number): void {
   g.save();
   g.translate(size / 2 - 40, size / 2 + 215);
@@ -63,7 +63,7 @@ function drawStack(g: CanvasRenderingContext2D, size: number): void {
   g.restore();
 }
 
-/** PBT: matte with a fine grain, and thin enough to let the lights through. */
+/** PBT plastic. It is matte, has a fine grain and lets some light through. */
 function plastic(light: Color, glow: Color, map?: CanvasTexture): MeshPhysicalMaterial {
   const material = new MeshPhysicalMaterial({
     color: map ? "#ffffff" : CREAM,
@@ -104,7 +104,7 @@ function plastic(light: Color, glow: Color, map?: CanvasTexture): MeshPhysicalMa
         "#include <normal_fragment_maps>",
         `#include <normal_fragment_maps>
         vec3 g = spot * 85.0;
-        // The grain fades out before it gets smaller than a pixel.
+        // Remove the grain when it becomes smaller than a pixel.
         float fine = 1.0 - smoothstep(0.35, 0.9, length(fwidth(g)));
         if (fine > 0.0) {
           normal = normalize(normal + 0.16 * fine * (vec3(noise(g), noise(g + 31.7), noise(g + 67.1)) - 0.5));
@@ -114,7 +114,7 @@ function plastic(light: Color, glow: Color, map?: CanvasTexture): MeshPhysicalMa
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
         float under = exp(-7.5 * spot.y) + 0.9 * step(side.y, -0.5);
-        // Light gathers between the caps and at the front, where the lamps are.
+        // The light is strongest between the caps and at the front, near the lamps.
         float reach = 0.35 + 0.65 * abs(side.x) + 0.35 * max(side.z, 0.0);
         totalEmissiveRadiance += diffuseColor.rgb * ledColor * under * reach * 0.6;`,
       );
@@ -124,7 +124,7 @@ function plastic(light: Color, glow: Color, map?: CanvasTexture): MeshPhysicalMa
 
 export interface Keycap {
   group: Group;
-  /** Colour the cap lights up in by itself. */
+  /** Color of the light in the cap. */
   glow: Color;
 }
 
@@ -140,7 +140,7 @@ export function createKeycap(key: PadKey, parts: Parts, light: Color): Keycap {
 
   const glow = new Color(0);
   const stem = new Mesh(parts.stem, new MeshPhysicalMaterial({ color: "#121316", roughness: 0.3 }));
-  // The stem is modelled in place on the case, the cap at its own foot.
+  // The zero point of the stem is on the case. That of the cap is at its bottom.
   stem.position.y = -SWITCH;
   const group = new Group();
   group.add(new Mesh(parts.cap, plastic(light, glow)), new Mesh(uv, plastic(light, glow, legend(key))), stem);

@@ -1,4 +1,4 @@
-/** Damped spring, stepped in small slices so it stays stable at any frame rate. */
+/** A damped spring. It uses small time steps to stay stable at all frame rates. */
 export class Spring {
   velocity = 0;
   target: number;

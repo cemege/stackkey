@@ -1,4 +1,5 @@
 import { h } from "./dom";
+import { t, withNodes } from "./language";
 import type { Device } from "./types";
 
 interface Options {
@@ -8,7 +9,7 @@ interface Options {
   openFirmwareFolder(): Promise<void>;
 }
 
-/** One-time keyboard setup and the few app settings. */
+/** Shows the instructions for the keyboard setup. */
 export function openGuide(options: Options): void {
   const problem = h("p", { className: "status failed", role: "status" });
   const attempt = (action: () => Promise<void>) =>
@@ -17,7 +18,7 @@ export function openGuide(options: Options): void {
       (error: unknown) => (problem.textContent = String(error)),
     );
 
-  const folder = h("button", { type: "button", className: "primary" }, "Yazılım klasörünü aç");
+  const folder = h("button", { type: "button", className: "primary" }, t("guide.openFolder"));
   folder.onclick = () => attempt(options.openFirmwareFolder);
 
   const autostart = h("input", { type: "checkbox", id: "autostart", checked: options.autostart });
@@ -29,29 +30,29 @@ export function openGuide(options: Options): void {
       }),
     );
 
-  const close = h("button", { type: "button", className: "icon", aria: { label: "Kapat" } }, "×");
+  const close = h("button", { type: "button", className: "icon", aria: { label: t("guide.close") } }, "×");
   const intro =
     options.device === "v1" || options.device === "v2"
-      ? "Klavyen yeni yazılımı çalıştırıyor. Bir tuşa basınca modelde de basılıyorsa kurulum tamam."
-      : "Klavye fabrikadan Ctrl, C ve V gönderecek şekilde çıkıyor. Görev atamak için içine bir kez küçük bir yazılım yüklemen gerekiyor. İstediğinde fabrika tuşlarına dönebilirsin.";
+      ? t("guide.done")
+      : t("guide.intro");
 
   const dialog = h(
     "dialog",
     { className: "guide" },
-    h("header", {}, h("h2", {}, "Klavye kurulumu"), close),
+    h("header", {}, h("h2", {}, t("guide.title")), close),
     h("p", {}, intro),
     h(
       "ol",
       {},
-      h("li", {}, "QMK Toolbox'ı kur ve aç: ", h("code", {}, "github.com/qmk/qmk_toolbox/releases")),
-      h("li", {}, "Aşağıdan yazılım klasörünü aç, Toolbox'ta ", h("code", {}, "thekey_v2_stackkey.hex"), " dosyasını seç. Siyah metal kasalı V1 için adı v1 olanı kullan."),
-      h("li", {}, "Klavyenin kablosunu çıkar. Stack Overflow tuşunu basılı tutarak geri tak. Işıklar yanmıyorsa doğru yerdesin."),
-      h("li", {}, "Olmazsa klavye takılıyken altındaki küçük delikten bir ataşla reset düğmesine bas."),
-      h("li", {}, "Toolbox cihazı görünce Flash'a bas, bitince klavyeyi çıkarıp tak."),
+      h("li", {}, ...withNodes("guide.step1", { link: h("code", {}, "github.com/qmk/qmk_toolbox/releases") })),
+      h("li", {}, ...withNodes("guide.step2", { file: h("code", {}, "thekey_v2_stackkey.hex") })),
+      h("li", {}, t("guide.step3")),
+      h("li", {}, t("guide.step4")),
+      h("li", {}, t("guide.step5")),
     ),
     folder,
     problem,
-    h("div", { className: "setting" }, h("label", { htmlFor: "autostart" }, "Bilgisayar açılınca arka planda başlat"), autostart),
+    h("div", { className: "setting" }, h("label", { htmlFor: "autostart" }, t("guide.autostart")), autostart),
   );
   close.onclick = () => dialog.close();
   dialog.onclick = (e) => e.target === dialog && dialog.close();

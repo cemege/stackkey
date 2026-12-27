@@ -7,7 +7,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 const TURNS = 62;
 const COIL_RADIUS = 0.19;
 
-/** The path the cable takes away from the port, before it is coiled. */
+/** The path of the cable from the port, without the coil. */
 const PATH = new CatmullRomCurve3([
   new Vector3(0, 0, 0),
   new Vector3(0, 0, -0.8),
@@ -20,12 +20,12 @@ const PATH = new CatmullRomCurve3([
   new Vector3(-14, 5, -11),
 ]);
 
-/** Winds the middle part of the path into a coil with straight ends. */
+/** Makes a coil from the middle part of the path. The ends stay straight. */
 class Coil extends Curve<Vector3> {
   readonly #frames = PATH.computeFrenetFrames(600);
 
   override getPoint(t: number, target = new Vector3()): Vector3 {
-    // The coil takes most of the samples but only a short piece of the path.
+    // The coil gets most of the samples, but it uses only a short part of the path.
     const along = t < 0.06 ? (t / 0.06) * 0.14 : t > 0.94 ? 0.5 + (t - 0.94) * (0.5 / 0.06) : 0.14 + ((t - 0.06) / 0.88) * 0.36;
     PATH.getPointAt(Math.min(along, 1), target);
     const wound = Math.min(Math.max((t - 0.06) / 0.012, 0), Math.max((0.94 - t) / 0.012, 0), 1);
@@ -39,7 +39,7 @@ class Coil extends Curve<Vector3> {
   }
 }
 
-/** Coiled USB-C cable; the group's origin is the port. */
+/** Makes the coiled USB-C cable. The zero point of the group is the port. */
 export function createCable(color: string): Group {
   const sleeve = new MeshPhysicalMaterial({ color, roughness: 0.55, clearcoat: 0.2, clearcoatRoughness: 0.5 });
   const group = new Group();
@@ -52,7 +52,7 @@ export function createCable(color: string): Group {
   };
   add(new RoundedBoxGeometry(0.42, 0.135, 0.3, 5, 0.06), metal, 0.05);
   add(new RoundedBoxGeometry(0.56, 0.3, 0.72, 6, 0.07), sleeve, -0.42);
-  // Strain relief: a tapering sleeve with ribs.
+  // The strain relief: a sleeve with ribs that becomes thinner.
   for (let i = 0; i < 6; i++) {
     add(new CylinderGeometry(0.105 - i * 0.008, 0.108 - i * 0.008, 0.04, 24).rotateX(Math.PI / 2), sleeve, -0.8 - i * 0.056);
   }

@@ -4,25 +4,25 @@ use serde::Serialize;
 /// USB vendor id of Drop Inc., as set in QMK's `keyboards/drop/thekey`.
 const DROP: u16 = 0x359B;
 
-/// What is known about the pad that is plugged in.
+/// The type of the connected pad.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Device {
-    /// The 2021 edition with the aluminium case, running QMK's own firmware.
+    /// The 2021 model with the aluminum case. It has QMK firmware.
     V1,
-    /// The 2022 edition with the acrylic case, running QMK's own firmware.
+    /// The 2022 model with the acrylic case. It has QMK firmware.
     V2,
-    /// Still on the firmware it was sold with, which sends plain Ctrl, C and V.
-    /// It reports only the generic id of the Keyboard Firmware Builder, so the
-    /// edition cannot be read from it.
+    /// A pad with the factory firmware, which sends Ctrl, C and V. It reports
+    /// the general id of the Keyboard Firmware Builder. Thus the app cannot
+    /// know the model.
     Factory,
 }
 
-/// Looks for the pad among the connected USB devices. Only the list the system
-/// already keeps is read; the device itself is never opened.
+/// Finds the pad in the list of USB devices from the operating system. Does not
+/// open the device.
 pub fn connected() -> Option<Device> {
     let api = HidApi::new()
-        .inspect_err(|error| log::warn!("could not list USB devices: {error}"))
+        .inspect_err(|error| log::warn!("cannot get the list of USB devices: {error}"))
         .ok()?;
     api.device_list().find_map(|device| {
         identify(
@@ -47,7 +47,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_pad_is_told_apart_from_other_keyboards() {
+    fn other_keyboards_are_not_the_pad() {
         assert_eq!(identify(DROP, 0x0002, ""), Some(Device::V1));
         assert_eq!(identify(DROP, 0x000E, ""), Some(Device::V2));
         assert_eq!(identify(0xFEED, 0x6060, "keyboard"), Some(Device::Factory));

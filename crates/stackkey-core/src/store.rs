@@ -9,6 +9,11 @@ use thiserror::Error;
 
 use crate::Config;
 
+/// Name of the settings file.
+const FILE: &str = "tasks.json";
+/// Name of the settings file in the first builds.
+const OLD_FILE: &str = "gorevler.json";
+
 /// Reads and writes the settings file.
 #[derive(Debug, Clone)]
 pub struct Store {
@@ -20,48 +25,46 @@ pub struct Store {
 pub enum LoadOutcome {
     /// The file was read.
     Loaded(Config),
-    /// There was no file yet, so the defaults apply.
-    Fresh(Config),
-    /// The file could not be understood. It was moved aside and the defaults
-    /// apply.
+    /// There is no file. Use the initial settings.
+    Fresh,
+    /// The file is damaged and has a new name. Use the initial settings.
     Recovered {
-        /// The defaults.
-        config: Config,
-        /// Where the unreadable file is now.
+        /// The new path of the damaged file.
         backup: PathBuf,
     },
 }
 
-/// Why the settings could not be read or written.
+/// Why it was not possible to read or write the settings.
 #[derive(Debug, Error)]
 pub enum StoreError {
-    /// The operating system refused a file operation.
-    #[error("ayar dosyasına erişilemedi: {0}")]
+    /// The operating system did not permit a file operation.
+    #[error("cannot use the settings file: {0}")]
     Io(#[from] io::Error),
-    /// The settings could not be encoded.
-    #[error("ayarlar yazılamadı: {0}")]
+    /// It was not possible to write the settings as JSON.
+    #[error("cannot write the settings: {0}")]
     Encode(#[from] serde_json::Error),
 }
 
 impl Store {
-    /// Uses `gorevler.json` inside `directory`, which is created when needed.
+    /// Uses `tasks.json` in `directory`. [`Store::save`] makes the directory.
     #[must_use]
     pub fn new(directory: &Path) -> Self {
         Self {
-            path: directory.join("gorevler.json"),
+            path: directory.join(FILE),
         }
     }
 
-    /// Reads the settings. A damaged file is kept as a backup, never deleted.
+    /// Reads the settings. Keeps a damaged file as a backup.
     ///
     /// # Errors
     ///
-    /// Returns an error if the file exists but cannot be read or moved aside.
+    /// Returns an error if it is not possible to read or rename the file.
     pub fn load(&self) -> Result<LoadOutcome, StoreError> {
+        self.adopt_old_file()?;
         let bytes = match fs::read(&self.path) {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                return Ok(LoadOutcome::Fresh(Config::default()));
+                return Ok(LoadOutcome::Fresh);
             }
             Err(error) => return Err(error.into()),
         };
@@ -70,25 +73,22 @@ impl Store {
             _ => {
                 let backup = self.free_backup_path();
                 fs::rename(&self.path, &backup)?;
-                Ok(LoadOutcome::Recovered {
-                    config: Config::default(),
-                    backup,
-                })
+                Ok(LoadOutcome::Recovered { backup })
             }
         }
     }
 
-    /// Writes the settings in one step: a crash leaves either the old file or
-    /// the new one, never half of each.
+    /// Writes the settings in one step. After a crash, the file is fully old or
+    /// fully new.
     ///
     /// # Errors
     ///
-    /// Returns an error if the directory or file cannot be written.
+    /// Returns an error if it is not possible to write the directory or the file.
     pub fn save(&self, config: &Config) -> Result<(), StoreError> {
         let directory = self.path.parent().unwrap_or(Path::new("."));
         fs::create_dir_all(directory)?;
-        // NamedTempFile is readable only by the current user on Unix, which
-        // matters because typed text is stored as is.
+        // On Unix, only the current user can read a NamedTempFile. This is
+        // important, because the file contains the text of the tasks.
         let mut file = NamedTempFile::new_in(directory)?;
         serde_json::to_writer_pretty(&mut file, config)?;
         file.flush()?;
@@ -97,11 +97,22 @@ impl Store {
         Ok(())
     }
 
+    /// Gives the settings file of the first builds its new name.
+    fn adopt_old_file(&self) -> io::Result<()> {
+        if self.path.exists() {
+            return Ok(());
+        }
+        match fs::rename(self.path.with_file_name(OLD_FILE), &self.path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
+    }
+
     fn free_backup_path(&self) -> PathBuf {
-        let mut candidate = self.path.with_extension("bozuk.json");
+        let mut candidate = self.path.with_extension("damaged.json");
         let mut number = 2;
         while candidate.exists() {
-            candidate = self.path.with_extension(format!("bozuk-{number}.json"));
+            candidate = self.path.with_extension(format!("damaged-{number}.json"));
             number += 1;
         }
         candidate
@@ -114,17 +125,32 @@ mod tests {
     use crate::{PadKey, Task};
 
     #[test]
-    fn settings_survive_a_restart() {
+    fn the_first_builds_used_a_different_file_name() {
         let directory = tempfile::tempdir().unwrap();
-        let store = Store::new(&directory.path().join("yeni"));
-        assert_eq!(store.load().unwrap(), LoadOutcome::Fresh(Config::default()));
+        let store = Store::new(directory.path());
+        store.save(&Config::default()).unwrap();
+        let old = directory.path().join(OLD_FILE);
+        fs::rename(&store.path, &old).unwrap();
+        assert_eq!(
+            store.load().unwrap(),
+            LoadOutcome::Loaded(Config::default())
+        );
+        assert!(!old.exists());
+    }
+
+    #[test]
+    fn settings_stay_after_a_restart() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = Store::new(&directory.path().join("new"));
+        assert_eq!(store.load().unwrap(), LoadOutcome::Fresh);
 
         let mut config = Config::default();
         let task = Task {
-            name: "Şarkı".into(),
+            name: "Song".into(),
             steps: vec![],
         };
         config.set_task(PadKey::V, task).unwrap();
+        config.set_language("tr");
         store.save(&Config::default()).unwrap();
         store.save(&config).unwrap();
         assert_eq!(store.load().unwrap(), LoadOutcome::Loaded(config));
@@ -138,12 +164,11 @@ mod tests {
             .unwrap()
             .replace("\"version\":1", "\"version\":99");
         let mut backups = Vec::new();
-        for content in ["{ yarım", future.as_str()] {
+        for content in ["{ half", future.as_str()] {
             fs::write(&store.path, content).unwrap();
-            let LoadOutcome::Recovered { config, backup } = store.load().unwrap() else {
-                panic!("expected a recovery");
+            let LoadOutcome::Recovered { backup } = store.load().unwrap() else {
+                panic!("the file is damaged");
             };
-            assert_eq!(config, Config::default());
             assert_eq!(fs::read_to_string(&backup).unwrap(), content);
             backups.push(backup);
         }

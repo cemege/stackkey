@@ -1,4 +1,5 @@
 use std::{
+    fmt::Display,
     path::Path,
     process::{Command, Stdio},
     sync::mpsc,
@@ -10,10 +11,10 @@ use enigo::{
     Direction::{Click, Press, Release},
     Enigo, Key, Keyboard as _, NewConError, Settings,
 };
-use stackkey_core::{Chord, Executor, KeyName, MediaKey, Modifier};
+use stackkey_core::{ActionError, Chord, Executor, KeyName, MediaKey, Modifier};
 use tauri::AppHandle;
 
-/// Carries out steps on the real computer.
+/// Does the steps on this computer.
 #[derive(Debug)]
 pub struct DesktopExecutor {
     app: AppHandle,
@@ -24,43 +25,40 @@ impl DesktopExecutor {
         Self { app }
     }
 
-    /// Runs `action` on the main thread and waits for its result. macOS allows
-    /// synthetic keyboard input to be prepared only there.
+    /// Runs `action` on the main thread and waits for its result. On macOS, only
+    /// the main thread can prepare synthetic key presses.
     fn with_keyboard(
         &self,
         action: impl FnOnce(&mut Enigo) -> enigo::InputResult<()> + Send + 'static,
-    ) -> Result<(), String> {
+    ) -> Result<(), ActionError> {
         let (sender, receiver) = mpsc::sync_channel(1);
         self.app
             .run_on_main_thread(move || {
                 let result = Enigo::new(&Settings::default())
-                    .map_err(|error| describe(&error))
-                    .and_then(|mut keyboard| {
-                        action(&mut keyboard).map_err(|error| error.to_string())
-                    });
-                // The receiver is gone only when the app is shutting down.
+                    .map_err(|error| connection_error(&error))
+                    .and_then(|mut keyboard| action(&mut keyboard).map_err(system));
+                // There is no receiver only when the app closes.
                 let _ = sender.send(result);
             })
-            .map_err(|error| error.to_string())?;
-        receiver
-            .recv()
-            .map_err(|_| "uygulama kapanıyor".to_owned())?
+            .map_err(system)?;
+        receiver.recv().map_err(|_| ActionError::Closing)?
     }
 }
 
-fn describe(error: &NewConError) -> String {
+fn connection_error(error: &NewConError) -> ActionError {
     match error {
-        NewConError::NoPermission => {
-            "macOS izin vermedi. Sistem Ayarları > Gizlilik ve Güvenlik > \
-             Erişilebilirlik bölümünden StackKey'i aç."
-                .into()
-        }
-        other => other.to_string(),
+        NewConError::NoPermission => ActionError::NoPermission,
+        other => system(other),
     }
+}
+
+/// Keeps the message of the operating system or of a library.
+fn system(error: impl Display) -> ActionError {
+    ActionError::System(error.to_string())
 }
 
 impl Executor for DesktopExecutor {
-    fn shortcut(&mut self, chord: &Chord) -> Result<(), String> {
+    fn shortcut(&mut self, chord: &Chord) -> Result<(), ActionError> {
         let modifiers: Vec<Key> = chord.modifiers.iter().copied().map(modifier).collect();
         let key = main_key(chord.key);
         self.with_keyboard(move |keyboard| {
@@ -68,8 +66,8 @@ impl Executor for DesktopExecutor {
                 .iter()
                 .try_for_each(|modifier| keyboard.key(*modifier, Press))
                 .and_then(|()| keyboard.key(key, Click));
-            // Always let go of every modifier, even after a failure: a stuck
-            // Ctrl would make the real keyboard unusable.
+            // Always release all modifiers, also after a failure. If Ctrl stays
+            // pressed, the user cannot use the keyboard.
             let released = modifiers
                 .iter()
                 .rev()
@@ -79,12 +77,12 @@ impl Executor for DesktopExecutor {
         })
     }
 
-    fn type_text(&mut self, text: &str) -> Result<(), String> {
+    fn type_text(&mut self, text: &str) -> Result<(), ActionError> {
         let text = text.to_owned();
         self.with_keyboard(move |keyboard| keyboard.text(&text))
     }
 
-    fn media(&mut self, key: MediaKey) -> Result<(), String> {
+    fn media(&mut self, key: MediaKey) -> Result<(), ActionError> {
         let key = match key {
             MediaKey::PlayPause => Key::MediaPlayPause,
             MediaKey::Next => Key::MediaNextTrack,
@@ -96,27 +94,28 @@ impl Executor for DesktopExecutor {
         self.with_keyboard(move |keyboard| keyboard.key(key, Click))
     }
 
-    fn open_url(&mut self, url: &str) -> Result<(), String> {
-        open::that_detached(url).map_err(|error| error.to_string())
+    fn open_url(&mut self, url: &str) -> Result<(), ActionError> {
+        open::that_detached(url).map_err(system)
     }
 
-    fn open_path(&mut self, path: &Path) -> Result<(), String> {
+    fn open_path(&mut self, path: &Path) -> Result<(), ActionError> {
         if !path.exists() {
-            return Err(format!("{} bulunamadı", path.display()));
+            return Err(ActionError::NotFound(path.display().to_string()));
         }
-        open::that_detached(path).map_err(|error| error.to_string())
+        open::that_detached(path).map_err(system)
     }
 
-    fn run_program(&mut self, program: &Path, args: &[String]) -> Result<(), String> {
+    fn run_program(&mut self, program: &Path, args: &[String]) -> Result<(), ActionError> {
         let mut child = Command::new(program)
             .args(args)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
-            .map_err(|error| format!("{}: {error}", program.display()))?;
-        // std never reaps children by itself; without this every finished
-        // program would stay behind as a zombie on macOS and Linux.
+            .map_err(|error| system(format_args!("{}: {error}", program.display())))?;
+        // The standard library does not wait for a program automatically. Without
+        // this thread, a completed program stays as a zombie process on macOS
+        // and Linux.
         thread::spawn(move || child.wait());
         Ok(())
     }
@@ -150,7 +149,7 @@ const fn main_key(key: KeyName) -> Key {
         KeyName::Function(9) => Key::F9,
         KeyName::Function(10) => Key::F10,
         KeyName::Function(11) => Key::F11,
-        // KeyName only ever holds F1 to F12.
+        // KeyName permits only F1 to F12.
         KeyName::Function(_) => Key::F12,
         KeyName::Enter => Key::Return,
         KeyName::Tab => Key::Tab,

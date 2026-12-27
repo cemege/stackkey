@@ -5,7 +5,7 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt as _, Shortcut, Short
 
 use crate::{state::AppState, worker::Worker};
 
-/// Event sent to the window when a key of the pad moves.
+/// The window gets this event when a key of the pad moves.
 const KEY_EVENT: &str = "pad-key";
 
 #[derive(Debug, Clone, Serialize)]
@@ -14,7 +14,8 @@ struct KeyEvent {
     down: bool,
 }
 
-/// The key code our firmware sends for each key. `firmware/keymap.c` must match.
+/// The key code that the firmware sends for each key. `firmware/keymap.c` must
+/// have the same codes.
 const fn code(key: PadKey) -> Code {
     match key {
         PadKey::Logo => Code::F16,
@@ -27,7 +28,7 @@ fn shortcut(key: PadKey) -> Shortcut {
     Shortcut::new(None, code(key))
 }
 
-/// Listens for the pad's keys, whichever window is focused.
+/// Gets the keys of the pad, also when a different window is active.
 pub fn plugin() -> TauriPlugin<Wry> {
     tauri_plugin_global_shortcut::Builder::new()
         .with_handler(|app, pressed, event| {
@@ -39,7 +40,7 @@ pub fn plugin() -> TauriPlugin<Wry> {
             };
             let down = event.state() == ShortcutState::Pressed;
             if let Err(error) = app.emit(KEY_EVENT, KeyEvent { key, down }) {
-                log::warn!("could not tell the window about a key: {error}");
+                log::warn!("cannot send the key event to the window: {error}");
             }
             if down {
                 app.state::<Worker>().request(key);
@@ -48,14 +49,18 @@ pub fn plugin() -> TauriPlugin<Wry> {
         .build()
 }
 
-/// Claims the three keys. A key that another app holds becomes a notice rather
-/// than a crash, so the other two still work.
+/// Registers the three keys. If a different app uses a key, the window shows a
+/// message and the other keys work.
 pub fn register(app: &AppHandle) {
     for key in PadKey::ALL {
         if let Err(error) = app.global_shortcut().register(shortcut(key)) {
-            app.state::<AppState>().add_notice(format!(
-                "{} dinlenemiyor, başka bir uygulama kullanıyor olabilir: {error}",
-                code(key)
+            let state = app.state::<AppState>();
+            state.add_notice(state.language().fill(
+                "notice.keyInUse",
+                &[
+                    ("key", &code(key).to_string()),
+                    ("error", &error.to_string()),
+                ],
             ));
         }
     }

@@ -1,12 +1,13 @@
 # parts.glb
 
-Meshes made by other people, converted to one binary glTF file. One unit is one
-key pitch (19.05 mm). Both are under the MIT licence; the texts are below.
+This file contains meshes from two other projects, in the binary glTF format. One unit
+is the distance between two keys (19.05 mm). The two projects have the MIT license. The
+license texts are below.
 
 | Mesh | Source |
 | --- | --- |
-| `housing`, `base`, `stem` | [cherry-mx-switch](https://github.com/ConstantinoSchillebeeckx/cherry-mx-switch), `switch.step`, tessellated |
-| `cap`, `face` | [XDA-Keycaps](https://github.com/spooknik/XDA-Keycaps), the 1U cap |
+| `housing`, `base`, `stem` | [cherry-mx-switch](https://github.com/ConstantinoSchillebeeckx/cherry-mx-switch), the file `switch.step`, changed to triangles |
+| `cap`, `face` | [XDA-Keycaps](https://github.com/spooknik/XDA-Keycaps), the 1U keycap |
 
 ## cherry-mx-switch
 

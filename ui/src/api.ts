@@ -8,6 +8,7 @@ export interface Api {
   run(key: PadKey): Promise<void>;
   pickPath(): Promise<string | null>;
   setAutostart(enabled: boolean): Promise<void>;
+  setLanguage(tag: string): Promise<void>;
   openFirmwareFolder(): Promise<void>;
   onKey(handler: (event: KeyEvent) => void): Promise<unknown>;
   onTask(handler: (event: TaskEvent) => void): Promise<unknown>;
@@ -19,24 +20,26 @@ const desktop: Api = {
   run: (key) => invoke("run_key", { key }),
   pickPath: () => invoke("pick_path"),
   setAutostart: (enabled) => invoke("set_autostart", { enabled }),
+  setLanguage: (tag) => invoke("set_language", { tag }),
   openFirmwareFolder: () => invoke("open_firmware_folder"),
   onKey: (handler) => listen<KeyEvent>("pad-key", (e) => handler(e.payload)),
   onTask: (handler) => listen<TaskEvent>("pad-task", (e) => handler(e.payload)),
 };
 
-/** Stand-in used when the page is opened in a browser with `npm run dev`. */
+/** Sample data. `npm run dev` shows the page in a browser, without the app. */
 function preview(): Api {
   const chord = (key: string): Task["steps"] => [
     { type: "shortcut", chord: { modifiers: ["primary"], key } },
   ];
   const config: Snapshot["config"] = {
     version: 1,
+    language: "en",
     logo: {
       name: "Stack Overflow",
       steps: [{ type: "openUrl", url: "https://stackoverflow.com" }],
     },
-    c: { name: "Kopyala", steps: chord("C") },
-    v: { name: "Yapıştır", steps: chord("V") },
+    c: { name: "Copy", steps: chord("C") },
+    v: { name: "Paste", steps: chord("V") },
   };
   let task: (event: TaskEvent) => void = () => {};
   return {
@@ -54,8 +57,9 @@ function preview(): Api {
       task({ status: "started", key });
       setTimeout(() => task({ status: "done", key }), 300);
     },
-    pickPath: async () => "C:\\Program Files\\Uygulama\\uygulama.exe",
+    pickPath: async () => "C:\\Program Files\\Example\\example.exe",
     setAutostart: async () => {},
+    setLanguage: async () => {},
     openFirmwareFolder: async () => {},
     onKey: async () => {},
     onTask: async (handler) => {

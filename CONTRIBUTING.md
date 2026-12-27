@@ -1,29 +1,44 @@
 # Contributing
 
-Issues, pull requests and forks are all welcome. For a larger change, please open an
-issue first so we can agree on the direction.
+Issues, pull requests and forks are welcome. Before you start a large change, open an issue.
+Then we can agree on the design.
 
 ## Setup
 
-Install the tools listed in the [README](README.md#building), then:
+Install the tools from the [README](README.md#building). Then:
 
     npm --prefix ui ci
     ui/node_modules/.bin/tauri dev
 
-No macropad at hand? `npm --prefix ui run dev` opens the interface in a browser with
-sample data. To test the whole app, send F16, F17 or F18 from any key remapper.
+You can work without a macropad. `npm --prefix ui run dev` shows the interface in a browser
+with sample data. To test the full app, send F16, F17 or F18 from a key remapper.
 
 ## Where things are
 
 | Folder | What it holds |
 | --- | --- |
-| `crates/stackkey-core` | Tasks, validation, storage. No OS calls, so it is easy to test. |
+| `crates/stackkey-core` | Tasks, validation, storage. It does not call the operating system, thus it is easy to test. |
 | `src-tauri` | Window, tray, global shortcuts, synthetic key presses |
 | `ui` | 3D scene and editor |
 | `firmware` | QMK keymap |
+| `locales` | All text that the user sees, one file for each language |
 
-A new kind of step touches `task.rs` and `runner.rs` in the core, `executor.rs` in the
-app, and `types.ts`, `steps.ts` and `editor.ts` in the interface.
+To add a new type of step, change these files:
+
+- `task.rs` and `runner.rs` in the core
+- `executor.rs` in the app
+- `types.ts`, `steps.ts` and `editor.ts` in the interface
+- each file in `locales`
+
+## Add a language
+
+1. Copy `locales/en.json` to `locales/<tag>.json`. Use a language tag, such as `de` or `pt-BR`.
+2. Translate the values. Do not change the keys, or the names in braces such as `{name}`.
+3. Set `language.name` to the name of the language in that language, such as `Deutsch`.
+4. Run the tests. They find missing keys, unknown keys and incorrect names in braces.
+
+You do not change code. The build finds the file, and the app shows the language in its list.
+English is the default language.
 
 ## Language
 
@@ -69,11 +84,11 @@ immediately before a release.
     cargo test --workspace
     npm --prefix ui run check && npm --prefix ui test
 
-CI runs the same checks on Windows and macOS. The Rust conventions are in
+CI runs the same checks on Windows and macOS. The Rust rules are in
 [docs/rust-guidelines.md](docs/rust-guidelines.md).
 
 ## Licensing
 
-Contributions are licensed like the folder they are in: GPL-2.0-or-later for
-`firmware`, GPL-3.0-or-later for everything else. You are free to fork; if you distribute
-your version, keep the license files and publish its source under the same terms.
+Your contribution gets the license of its folder: GPL-2.0-or-later for `firmware`,
+GPL-3.0-or-later for all other folders. You can fork the project. If you distribute your
+version, keep the license files and publish its source under the same terms.

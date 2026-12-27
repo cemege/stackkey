@@ -1,4 +1,4 @@
-// Tauri hands commands their arguments by value; it is part of the macro contract.
+// The Tauri macro gives the arguments by value.
 #![expect(clippy::needless_pass_by_value, reason = "required by tauri::command")]
 
 use serde::Serialize;
@@ -11,10 +11,11 @@ use crate::{
     device::{self, Device},
     firmware,
     state::AppState,
+    tray::TrayMenu,
     worker::Worker,
 };
 
-/// Everything the window needs to draw itself.
+/// All data that the window needs at its start.
 #[derive(Debug, Serialize)]
 pub struct Snapshot {
     config: Config,
@@ -40,16 +41,16 @@ pub fn save_task(state: State<'_, AppState>, key: PadKey, task: Task) -> Result<
     state.save_task(key, task)
 }
 
-/// Runs the stored task of a key. The window cannot hand over steps to run, so
-/// everything that runs has been validated and saved first.
+/// Runs the saved task of a key. The window cannot send steps. Thus the app runs
+/// only steps that it validated and saved.
 #[tauri::command]
 pub fn run_key(worker: State<'_, Worker>, key: PadKey) {
     worker.request(key);
 }
 
-/// Lets the user pick a file with the system dialog and returns its path.
+/// Opens the file dialog of the system and returns the path of the file.
 #[tauri::command(async)]
-pub fn pick_path(app: AppHandle) -> Result<Option<String>, String> {
+pub fn pick_path(app: AppHandle, state: State<'_, AppState>) -> Result<Option<String>, String> {
     app.dialog()
         .file()
         .blocking_pick_file()
@@ -57,7 +58,7 @@ pub fn pick_path(app: AppHandle) -> Result<Option<String>, String> {
             let path = file.into_path().map_err(|error| error.to_string())?;
             path.into_os_string()
                 .into_string()
-                .map_err(|_| "dosya yolu okunamadı".to_owned())
+                .map_err(|_| state.language().text("error.unreadablePath").to_owned())
         })
         .transpose()
 }
@@ -71,6 +72,18 @@ pub fn set_autostart(app: AppHandle, enabled: bool) -> Result<(), String> {
         autostart.disable()
     }
     .map_err(|error| error.to_string())
+}
+
+/// Saves the language and changes the texts of the tray menu.
+#[tauri::command(async)]
+pub fn set_language(
+    state: State<'_, AppState>,
+    menu: State<'_, TrayMenu>,
+    tag: &str,
+) -> Result<(), String> {
+    state.save_language(tag)?;
+    menu.translate(&state.language())
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command(async)]

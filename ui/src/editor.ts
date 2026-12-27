@@ -1,14 +1,10 @@
 import { chordFromEvent, chordLabels } from "./capture";
 import { h } from "./dom";
-import { KINDS, MEDIA, needsFocus, type StepType } from "./steps";
+import { t } from "./language";
+import { MEDIA_KEYS, needsFocus, NEW_STEP, STEP_TYPES, type StepType } from "./steps";
 import type { MediaKey, PadKey, Step, Task } from "./types";
 
-const TITLES: Record<PadKey, string> = {
-  logo: "Stack Overflow tuşu",
-  c: "C tuşu",
-  v: "V tuşu",
-};
-/** Time to click into another window before a tested shortcut is pressed. */
+/** Time in which the user can click a different window before a test. */
 const HEAD_START = 2500;
 
 interface Handlers {
@@ -16,22 +12,22 @@ interface Handlers {
   run(key: PadKey): void;
   pickPath(): Promise<string | null>;
   close(): void;
-  /** A draft was started, saved or undone. */
+  /** There is a new draft, or a draft is gone. */
   changed(): void;
 }
 
-/** The panel in which one key's task is edited. */
+/** The panel for the task of one key. */
 export class Editor {
   readonly element = h("aside", { className: "panel", inert: true });
   readonly #handlers: Handlers;
   readonly #macos: boolean;
-  /** Unsaved work per key, so switching keys never loses anything. */
+  /** Changes that are not saved, for each key. They stay when the key changes. */
   readonly #drafts = new Map<PadKey, Task>();
   #saved!: Task;
   #key: PadKey | null = null;
   #status = h("p", { className: "status", role: "status" });
-  #save = h("button", { className: "primary", type: "submit" }, "Kaydet");
-  #test = h("button", { type: "button" }, "Dene");
+  #save = h("button", { className: "primary", type: "submit" });
+  #test = h("button", { type: "button" });
 
   constructor(macos: boolean, handlers: Handlers) {
     this.#macos = macos;
@@ -52,6 +48,13 @@ export class Editor {
     this.#render();
   }
 
+  /** Shows the texts again after the language changed. */
+  translate(): void {
+    if (!this.#key) return;
+    this.#say("");
+    this.#render();
+  }
+
   close(): void {
     this.#key = null;
     this.element.inert = true;
@@ -66,7 +69,7 @@ export class Editor {
     return this.#drafts.get(this.#key!) ?? this.#saved;
   }
 
-  /** Applies an edit to the draft; the draft disappears once it matches. */
+  /** Changes the draft. Removes it if it is equal to the saved task. */
   #edit(change: (task: Task) => void, redraw = true): void {
     const task = structuredClone(this.#task);
     change(task);
@@ -81,7 +84,7 @@ export class Editor {
     const dirty = this.hasDraft(this.#key!);
     this.#save.disabled = !dirty;
     this.#test.disabled = dirty || this.#saved.steps.length === 0;
-    this.#test.title = dirty ? "Önce kaydet" : "";
+    this.#test.title = dirty ? t("editor.saveFirst") : "";
     this.#handlers.changed();
   }
 
@@ -93,25 +96,27 @@ export class Editor {
   #render(): void {
     const key = this.#key!;
     const { name, steps } = this.#task;
+    this.#save.textContent = t("editor.save");
+    this.#test.textContent = t("editor.test");
     const scroll = this.element.querySelector(".steps")?.scrollTop ?? 0;
 
-    const close = h("button", { type: "button", className: "icon", aria: { label: "Paneli kapat" } }, "×");
+    const close = h("button", { type: "button", className: "icon", aria: { label: t("editor.close") } }, "×");
     close.onclick = () => this.#handlers.close();
 
     const nameInput = h("input", { value: name, maxLength: 40, id: "task-name", autocomplete: "off" });
-    nameInput.oninput = () => this.#edit((t) => (t.name = nameInput.value), false);
+    nameInput.oninput = () => this.#edit((task) => (task.name = nameInput.value), false);
 
     const list = h("ol", { className: "steps" }, ...steps.map((step, i) => this.#row(step, i, steps.length)));
 
     const adder = h(
       "select",
-      { className: "adder", aria: { label: "Adım ekle" }, disabled: steps.length >= 20 },
-      h("option", { value: "" }, "+ Adım ekle"),
-      ...Object.entries(KINDS).map(([value, kind]) => h("option", { value }, kind.label)),
+      { className: "adder", aria: { label: t("editor.add") }, disabled: steps.length >= 20 },
+      h("option", { value: "" }, `+ ${t("editor.add")}`),
+      ...STEP_TYPES.map((type) => h("option", { value: type }, t(`step.${type}`))),
     );
     adder.onchange = () => {
       const type = adder.value as StepType;
-      this.#edit((t) => t.steps.push(KINDS[type].create()));
+      this.#edit((task) => task.steps.push(NEW_STEP[type]()));
       const row = this.element.querySelector(".steps > li:last-child");
       row?.scrollIntoView({ block: "nearest" });
       row?.querySelector<HTMLElement>("input, textarea, select, .chord, .pick")?.focus();
@@ -120,11 +125,11 @@ export class Editor {
     const form = h(
       "form",
       { noValidate: true },
-      h("header", {}, h("h2", {}, TITLES[key]), close),
-      h("label", { htmlFor: "task-name" }, "Görev adı"),
+      h("header", {}, h("h2", {}, key === "logo" ? t("editor.titleLogo") : t("editor.titleKey", { key: key.toUpperCase() })), close),
+      h("label", { htmlFor: "task-name" }, t("editor.name")),
       nameInput,
-      h("h3", {}, "Basınca sırayla"),
-      steps.length > 0 ? list : h("p", { className: "empty" }, "Bu tuş şu an hiçbir şey yapmıyor. Aşağıdan bir adım ekle."),
+      h("h3", {}, t("editor.steps")),
+      steps.length > 0 ? list : h("p", { className: "empty" }, t("editor.empty")),
       adder,
       h("footer", {}, this.#status, h("div", { className: "actions" }, this.#test, this.#save)),
     );
@@ -143,11 +148,11 @@ export class Editor {
     this.#save.disabled = true;
     try {
       await this.#handlers.save(key, task);
-      // Typing goes on while the file is written; keep what came after.
+      // The user can type while the app writes the file. Keep these changes.
       if (this.#drafts.get(key) === task) this.#drafts.delete(key);
       if (this.#key !== key) return;
       this.#saved = task;
-      this.#say("Kaydedildi.");
+      this.#say(t("editor.saved"));
     } catch (error) {
       if (this.#key === key) this.#say(String(error), true);
     }
@@ -161,7 +166,7 @@ export class Editor {
       return;
     }
     this.#test.disabled = true;
-    this.#say("Denemek istediğin pencereye tıkla, 2 saniye sonra basılacak.");
+    this.#say(t("editor.testCountdown"));
     setTimeout(() => {
       this.#handlers.run(key);
       if (!this.#key) return;
@@ -171,30 +176,30 @@ export class Editor {
   }
 
   #row(step: Step, index: number, count: number): HTMLLIElement {
-    const button = (label: string, text: string, disabled: boolean, edit: (t: Task) => void) => {
-      const b = h("button", { type: "button", className: "icon", disabled, title: label, aria: { label: `${index + 1}. adım: ${label}` } }, text);
+    const button = (label: string, text: string, disabled: boolean, edit: (task: Task) => void) => {
+      const b = h("button", { type: "button", className: "icon", disabled, title: label, aria: { label: t("editor.stepAction", { number: index + 1, action: label }) } }, text);
       b.onclick = () => this.#edit(edit);
       return b;
     };
-    const move = (by: number) => (t: Task) => t.steps.splice(index + by, 0, ...t.steps.splice(index, 1));
+    const move = (by: number) => (task: Task) => task.steps.splice(index + by, 0, ...task.steps.splice(index, 1));
     return h(
       "li",
       {},
       h(
         "div",
         { className: "step-head" },
-        h("span", {}, KINDS[step.type].label),
-        count > 1 && button("yukarı taşı", "↑", index === 0, move(-1)),
-        count > 1 && button("aşağı taşı", "↓", index === count - 1, move(1)),
-        button("sil", "×", false, (t) => void t.steps.splice(index, 1)),
+        h("span", {}, t(`step.${step.type}`)),
+        count > 1 && button(t("editor.moveUp"), "↑", index === 0, move(-1)),
+        count > 1 && button(t("editor.moveDown"), "↓", index === count - 1, move(1)),
+        button(t("editor.delete"), "×", false, (task) => void task.steps.splice(index, 1)),
       ),
       this.#fields(step, index),
     );
   }
 
-  /** Replaces one step without redrawing, so the caret stays where it is. */
+  /** Replaces one step. Does not draw the panel again, because the text cursor moves then. */
   #set(index: number, step: Step, redraw = false): void {
-    this.#edit((t) => (t.steps[index] = step), redraw);
+    this.#edit((task) => (task.steps[index] = step), redraw);
   }
 
   #fields(step: Step, index: number): HTMLElement {
@@ -202,12 +207,12 @@ export class Editor {
       case "shortcut":
         return this.#chordField(step, index);
       case "typeText": {
-        const area = h("textarea", { value: step.text, rows: 3, placeholder: "Yazılacak metin", aria: { label: "Yazılacak metin" } });
+        const area = h("textarea", { value: step.text, rows: 3, placeholder: t("field.text"), aria: { label: t("field.text") } });
         area.oninput = () => this.#set(index, { ...step, text: area.value });
-        return h("div", {}, area, h("small", {}, "Şifre yazma: metin bu bilgisayarda açık olarak saklanır."));
+        return h("div", {}, area, h("small", {}, t("field.textWarning")));
       }
       case "openUrl": {
-        const input = h("input", { type: "url", value: step.url, spellcheck: false, aria: { label: "Web adresi" } });
+        const input = h("input", { type: "url", value: step.url, spellcheck: false, aria: { label: t("field.url") } });
         input.oninput = () => this.#set(index, { ...step, url: input.value.trim() });
         return input;
       }
@@ -216,7 +221,7 @@ export class Editor {
       case "runProgram": {
         const args = h("textarea", {
           value: step.args.join("\n"), rows: 2, spellcheck: false,
-          placeholder: "Her satıra bir parametre", aria: { label: "Parametreler, her satıra bir tane" },
+          placeholder: t("field.arguments"), aria: { label: t("field.arguments") },
         });
         const parse = () => args.value.split("\n").filter((line) => line !== "");
         args.oninput = () => this.#set(index, { ...step, args: parse() });
@@ -224,28 +229,28 @@ export class Editor {
         return h("div", { className: "stack" }, path, args);
       }
       case "media": {
-        const select = h("select", { aria: { label: "Medya tuşu" } }, ...Object.entries(MEDIA).map(([value, label]) => h("option", { value }, label)));
+        const select = h("select", { aria: { label: t("field.media") } }, ...MEDIA_KEYS.map((key) => h("option", { value: key }, t(`media.${key}`))));
         select.value = step.key;
         select.onchange = () => this.#set(index, { ...step, key: select.value as MediaKey });
         return select;
       }
       case "wait": {
-        const input = h("input", { type: "number", min: "0", max: "60", step: "0.1", value: String(step.ms / 1000), aria: { label: "Saniye" } });
+        const input = h("input", { type: "number", min: "0", max: "60", step: "0.1", value: String(step.ms / 1000), aria: { label: t("field.seconds") } });
         input.oninput = () => {
           const seconds = input.valueAsNumber;
           if (seconds >= 0) this.#set(index, { ...step, ms: Math.round(seconds * 1000) });
         };
-        return h("div", { className: "inline" }, input, "saniye");
+        return h("div", { className: "inline" }, input, t("field.seconds"));
       }
     }
   }
 
   #pathField(path: string, set: (path: string) => void): HTMLElement {
-    const button = h("button", { type: "button", className: "pick", title: path }, path.split(/[\\/]/).pop() || "Dosya seç…");
+    const button = h("button", { type: "button", className: "pick", title: path }, path.split(/[\\/]/).pop() || t("field.pick"));
     button.onclick = async () => {
       const key = this.#key;
       const picked = await this.#handlers.pickPath();
-      // The dialog may stay open while another key is selected.
+      // The user can select a different key while the dialog is open.
       if (picked && this.#key === key) set(picked);
     };
     return button;
@@ -253,7 +258,7 @@ export class Editor {
 
   #chordField(step: Extract<Step, { type: "shortcut" }>, index: number): HTMLElement {
     const idle = () => chordLabels(step.chord, this.#macos).map((label) => h("kbd", {}, label));
-    const button = h("button", { type: "button", className: "chord", title: "Değiştirmek için tıkla" }, ...idle());
+    const button = h("button", { type: "button", className: "chord", title: t("field.chordHint") }, ...idle());
     let listening = false;
     const stop = () => {
       listening = false;
@@ -264,7 +269,7 @@ export class Editor {
       if (listening) return;
       listening = true;
       button.classList.add("listening");
-      button.replaceChildren("Kısayola şimdi bas…");
+      button.replaceChildren(t("field.chordListening"));
     };
     button.onblur = stop;
     button.onkeydown = (event) => {
@@ -277,7 +282,7 @@ export class Editor {
       this.#set(index, step);
       stop();
     };
-    // Enter and Space click a button on key up; not while they are being recorded.
+    // Enter and Space click a button when the user releases them. Prevent this here.
     button.onkeyup = (event) => event.preventDefault();
     return button;
   }

@@ -1,11 +1,11 @@
 use serde::{Deserialize, Serialize};
 
-/// A modifier held down while the main key of a [`Chord`] is pressed.
+/// A key that you hold while you press the main key of a [`Chord`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Modifier {
-    /// Ctrl on Windows and Linux, Command on macOS. Tasks that use it work
-    /// unchanged on both systems.
+    /// Ctrl on Windows and Linux, Command on macOS. Thus the same task works
+    /// on the two systems.
     Primary,
     /// The physical Control key.
     Control,
@@ -19,12 +19,12 @@ pub enum Modifier {
 
 /// The main key of a [`Chord`].
 ///
-/// F13 and above are left out on purpose: F16 to F18 are what The Key itself
-/// sends, so a task that pressed them would trigger itself again.
+/// F13 and higher are not available. The Key sends F16 to F18, and a task that
+/// presses one of these keys starts itself again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub enum KeyName {
-    /// A letter `A` to `Z` or digit `0` to `9`, always upper case.
+    /// An upper-case letter `A` to `Z` or a digit `0` to `9`.
     Character(char),
     /// `F1` to `F12`.
     Function(u8),
@@ -58,7 +58,7 @@ pub enum KeyName {
     PageDown,
 }
 
-/// Fixed names, shared by parsing and formatting so the two cannot drift apart.
+/// The names of the keys. The two conversions below use the same list.
 const NAMED: [(&str, KeyName); 14] = [
     ("Enter", KeyName::Enter),
     ("Tab", KeyName::Tab),
@@ -93,7 +93,7 @@ impl TryFrom<String> for KeyName {
             .and_then(|number| number.parse().ok())
             .filter(|number| (1..=12).contains(number))
             .map(Self::Function)
-            .ok_or_else(|| format!("desteklenmeyen tuş: {name}"))
+            .ok_or_else(|| format!("unknown key: {name}"))
     }
 }
 
@@ -115,10 +115,10 @@ impl From<KeyName> for String {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Chord {
-    /// Modifiers, in the order they are pressed.
+    /// The modifiers, in the sequence in which StackKey presses them.
     #[serde(default)]
     pub modifiers: Vec<Modifier>,
-    /// The key pressed while the modifiers are held.
+    /// The key that StackKey presses while it holds the modifiers.
     pub key: KeyName,
 }
 
@@ -131,7 +131,7 @@ mod tests {
     }
 
     #[test]
-    fn every_key_survives_a_round_trip() {
+    fn conversions_keep_each_key() {
         let named = NAMED.iter().map(|(_, key)| *key);
         let functions = (1..=12).map(KeyName::Function);
         let characters = ('A'..='Z').chain('0'..='9').map(KeyName::Character);
@@ -141,14 +141,14 @@ mod tests {
     }
 
     #[test]
-    fn letters_are_normalised_to_upper_case() {
+    fn letters_become_upper_case() {
         assert_eq!(parse("c"), Ok(KeyName::Character('C')));
     }
 
     #[test]
-    fn keys_that_would_retrigger_the_pad_are_rejected() {
-        for name in ["F0", "F13", "F16", "F17", "F18", "", "ş", "CC"] {
-            assert!(parse(name).is_err(), "{name} should be rejected");
+    fn keys_of_the_pad_are_not_permitted() {
+        for name in ["F0", "F13", "F16", "F17", "F18", "", "é", "CC"] {
+            assert!(parse(name).is_err(), "{name} must not be permitted");
         }
     }
 }
