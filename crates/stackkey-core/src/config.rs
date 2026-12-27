@@ -2,7 +2,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Chord, KeyName, Modifier, Step, Task, ValidationError};
+use crate::{Chord, KeyName, ModelLight, Modifier, Step, Task, ValidationError};
 
 /// One of the three keys, from left to right.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -40,6 +40,10 @@ pub struct Config {
     /// Files of the first builds do not have this field.
     #[serde(default = "default_language")]
     language: String,
+    #[serde(default = "default_sound")]
+    sound: bool,
+    #[serde(default, rename = "modelLight")]
+    model_light: ModelLight,
     logo: Task,
     c: Task,
     v: Task,
@@ -93,10 +97,36 @@ impl Config {
     pub fn set_language(&mut self, language: &str) {
         language.clone_into(&mut self.language);
     }
+
+    /// Tells if the model makes sounds.
+    #[must_use]
+    pub fn sound(&self) -> bool {
+        self.sound
+    }
+
+    /// Sets the sounds of the model to on or off.
+    pub fn set_sound(&mut self, sound: bool) {
+        self.sound = sound;
+    }
+
+    /// Returns the lights of the model.
+    #[must_use]
+    pub fn model_light(&self) -> ModelLight {
+        self.model_light
+    }
+
+    /// Sets the lights of the model.
+    pub fn set_model_light(&mut self, light: ModelLight) {
+        self.model_light = light;
+    }
 }
 
 fn default_language() -> String {
     "en".to_owned()
+}
+
+fn default_sound() -> bool {
+    true
 }
 
 impl Default for Config {
@@ -114,6 +144,8 @@ impl Default for Config {
         Self {
             version: Self::VERSION,
             language: default_language(),
+            sound: default_sound(),
+            model_light: ModelLight::default(),
             logo: Task {
                 name: "Stack Overflow".into(),
                 steps: vec![Step::OpenUrl {
@@ -136,12 +168,13 @@ mod tests {
     }
 
     #[test]
-    fn a_file_without_a_language_is_english() {
-        let json = serde_json::to_string(&Config::default()).unwrap();
-        let old = json.replace("\"language\":\"en\",", "");
-        assert_ne!(json, old);
-        let config: Config = serde_json::from_str(&old).unwrap();
-        assert_eq!(config.language(), "en");
+    fn a_file_of_an_older_version_gets_the_initial_settings() {
+        let mut json = serde_json::to_value(Config::default()).unwrap();
+        for setting in ["language", "sound", "modelLight"] {
+            assert!(json.as_object_mut().unwrap().remove(setting).is_some());
+        }
+        let config: Config = serde_json::from_value(json).unwrap();
+        assert_eq!(config, Config::default());
     }
 
     #[test]

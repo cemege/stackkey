@@ -1,16 +1,18 @@
 //! Command line of `StackKey` for AI agents and scripts.
 //!
-//! It shows the tasks and proposes changes. It does not change the settings and
-//! it does not run a task. The user approves or rejects each change in the app.
+//! It shows the tasks and proposes changes. The user approves or rejects each change of a
+//! task in the app. It can run a saved task, because the user already approved it.
 //!
-//! It also sets the lights of the keyboard. This needs no approval, because the user sees
-//! the result immediately and can change it with the keys. It also does not need the app.
+//! It also changes the settings of the app and the lights of the keyboard. This needs no
+//! approval, because the user can easily change them back.
 //!
 //! The program itself is in `src-tauri/src/bin`, because Tauri puts only the
 //! programs of that package in the installer.
 
 mod app;
+mod ask;
 mod input;
+mod options;
 
 use std::{
     io::{Read, Write},
@@ -22,9 +24,17 @@ use std::{
 
 use clap::{Parser, Subcommand, ValueEnum};
 use serde::Serialize;
-use stackkey_core::{Decision, Inbox, PadKey, ProposalError, ProposalStatus, Store, StoreError};
-use stackkey_device::{Brightness, Color, Effect, LightChange, LightRequest, Lights, LightsError};
+use stackkey_core::{
+    Answer, Decision, Inbox, Mailbox, PadKey, ProposalError, ProposalStatus, Request, Store,
+    StoreError,
+};
+use stackkey_device::{Device, LightRequest, Lights, LightsError};
 use thiserror::Error;
+
+use crate::{
+    app::Window,
+    options::{KeyboardCommand, KeyboardReport, LightsCommand, SettingsCommand},
+};
 
 /// The instructions for the agent. `stackkey-cli guide` prints them.
 const GUIDE: &str = include_str!("../guide.md");
@@ -36,7 +46,7 @@ const POLL: Duration = Duration::from_millis(250);
 #[command(
     name = "stackkey-cli",
     version,
-    about = "Shows the tasks of the StackKey keys and proposes changes. The user approves each change in the app. Also sets the lights of the keyboard.",
+    about = "Shows the tasks of the StackKey keys and proposes changes. The user approves each change in the app. Also runs tasks, and controls the lights and the settings.",
     after_help = "AI agents: run `stackkey-cli guide` first."
 )]
 struct Arguments {
@@ -69,48 +79,25 @@ enum Command {
         /// The id that `propose` printed
         id: String,
     },
+    /// Run the saved task of a key, the same as a key press, and wait for its end
+    Run {
+        /// The key that has the task
+        key: Key,
+        /// Maximum time to wait. The task continues after this time
+        #[arg(long, value_name = "SECONDS", default_value_t = 60)]
+        wait: u32,
+    },
+    /// Stop the task that runs now
+    Stop,
+    /// Read or change the settings of the app, without a question to the user
+    #[command(subcommand)]
+    Settings(SettingsCommand),
+    /// Read the status of the keyboard, or open its setup for the user
+    #[command(subcommand)]
+    Keyboard(KeyboardCommand),
     /// Read or set the lights of the keyboard, without a question to the user
     #[command(subcommand)]
     Lights(LightsCommand),
-}
-
-#[derive(Debug, Subcommand)]
-enum LightsCommand {
-    /// Print the lights as JSON
-    Show,
-    /// Set the lights to off
-    Off,
-    /// Set the lights to on, and change the effect, the color or the brightness
-    On {
-        /// The effect. The default is the current one, or `solid` if you give a color
-        #[arg(long)]
-        effect: Option<Effect>,
-        /// The color, such as ff8800. The brightness is a separate option
-        #[arg(long, value_name = "RRGGBB")]
-        color: Option<Color>,
-        /// The brightness from 1 to 100
-        #[arg(long, value_name = "PERCENT")]
-        brightness: Option<Brightness>,
-    },
-}
-
-impl From<LightsCommand> for LightRequest {
-    fn from(command: LightsCommand) -> Self {
-        match command {
-            LightsCommand::Show => Self::Read,
-            LightsCommand::Off => Self::Off,
-            LightsCommand::On {
-                effect,
-                color,
-                brightness,
-            } => Self::On(LightChange {
-                // Many effects do not show the color. A color without an effect must be visible.
-                effect: effect.or(color.map(|_| Effect::Solid)),
-                color,
-                brightness,
-            }),
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -133,7 +120,7 @@ impl From<Key> for PadKey {
     }
 }
 
-/// How a proposal ended. The exit code tells the same as the JSON output.
+/// How a proposal or a task ended. The exit code tells the same as the JSON output.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 enum Outcome {
@@ -141,6 +128,9 @@ enum Outcome {
     Rejected,
     Pending,
     Unknown,
+    Done,
+    Running,
+    Failed,
 }
 
 impl Outcome {
@@ -148,10 +138,11 @@ impl Outcome {
     /// incorrect command line.
     const fn exit_code(self) -> u8 {
         match self {
-            Self::Approved => 0,
+            Self::Approved | Self::Done => 0,
             Self::Rejected => 3,
-            Self::Pending => 4,
+            Self::Pending | Self::Running => 4,
             Self::Unknown => 5,
+            Self::Failed => 6,
         }
     }
 }
@@ -173,6 +164,40 @@ struct Report<'a> {
     status: Outcome,
 }
 
+/// How the task of the `run` command ended.
+#[derive(Debug, Serialize)]
+struct TaskReport {
+    status: Outcome,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    message: Option<String>,
+}
+
+/// What the program needs from the computer. The tests simulate it.
+trait Computer {
+    /// Starts the app if it does not run.
+    fn open_app(&self, window: Window) -> std::io::Result<()>;
+    /// Sends a request to the keyboard.
+    fn lights(&self, request: LightRequest) -> Result<Lights, LightsError>;
+    /// Finds the keyboard.
+    fn keyboard(&self) -> Option<Device>;
+}
+
+struct Desktop;
+
+impl Computer for Desktop {
+    fn open_app(&self, window: Window) -> std::io::Result<()> {
+        app::open(window)
+    }
+
+    fn lights(&self, request: LightRequest) -> Result<Lights, LightsError> {
+        stackkey_device::request_lights(request)
+    }
+
+    fn keyboard(&self) -> Option<Device> {
+        stackkey_device::connected()
+    }
+}
+
 #[derive(Debug, Error)]
 enum CliError {
     #[error("cannot find the configuration directory of the user")]
@@ -185,6 +210,11 @@ enum CliError {
     Proposal(#[from] ProposalError),
     #[error(transparent)]
     Lights(#[from] LightsError),
+    #[error(transparent)]
+    Ask(#[from] ask::AskError),
+    /// The app explains the cause in the language of the user.
+    #[error("{0}")]
+    App(String),
     #[error("cannot write the output: {0}")]
     Output(#[from] std::io::Error),
     #[error("cannot write the output: {0}")]
@@ -202,8 +232,7 @@ pub fn main() -> ExitCode {
                 &directory,
                 &mut std::io::stdin().lock(),
                 &mut std::io::stdout().lock(),
-                app::show,
-                stackkey_device::request_lights,
+                &Desktop,
             )
         });
     match result {
@@ -215,15 +244,13 @@ pub fn main() -> ExitCode {
     }
 }
 
-/// Runs one command. `show_app` brings the app to the front, or starts it. `lights` sends a
-/// request to the keyboard.
+/// Runs one command.
 fn execute(
     command: Command,
     directory: &Path,
     stdin: &mut impl Read,
     out: &mut impl Write,
-    show_app: impl FnOnce() -> std::io::Result<()>,
-    lights: impl FnOnce(LightRequest) -> Result<Lights, LightsError>,
+    computer: &impl Computer,
 ) -> Result<u8, CliError> {
     match command {
         Command::Guide => {
@@ -242,7 +269,7 @@ fn execute(
             let task = input::read_task(&file, stdin)?;
             let inbox = Inbox::new(directory);
             let proposal = inbox.submit(key.into(), task)?;
-            if let Err(error) = show_app() {
+            if let Err(error) = computer.open_app(Window::Shown) {
                 eprintln!("warning: cannot open StackKey ({error}). Ask the user to open it.");
             }
             let limit = Duration::from_secs(u64::from(wait));
@@ -251,7 +278,52 @@ fn execute(
         }
         Command::Status { id } => report(out, &id, Inbox::new(directory).status(&id)),
         Command::Lights(command) => {
-            print(out, &lights(command.into())?)?;
+            print(out, &computer.lights(command.into())?)?;
+            Ok(0)
+        }
+        Command::Run { key, wait } => {
+            let request = Request::RunTask { key: key.into() };
+            let limit = Duration::from_secs(u64::from(wait));
+            let answer = ask::ask(&Mailbox::new(directory), &request, limit, computer)?;
+            let (status, message) = match answer {
+                None => (Outcome::Running, None),
+                Some(Answer::Failed { message }) => (Outcome::Failed, Some(message)),
+                Some(_) => (Outcome::Done, None),
+            };
+            print(out, &TaskReport { status, message })?;
+            Ok(status.exit_code())
+        }
+        Command::Stop => {
+            let mailbox = Mailbox::new(directory);
+            ask::ask_quickly(&mailbox, &Request::StopTask, computer)?;
+            let status = Outcome::Done;
+            print(
+                out,
+                &TaskReport {
+                    status,
+                    message: None,
+                },
+            )?;
+            Ok(0)
+        }
+        Command::Settings(command) => {
+            let change = command.into();
+            let request = Request::Settings { change };
+            match ask::ask_quickly(&Mailbox::new(directory), &request, computer)? {
+                Answer::Settings { settings } => print(out, &settings)?,
+                Answer::Failed { message } => return Err(CliError::App(message)),
+                Answer::Done => {}
+            }
+            Ok(0)
+        }
+        Command::Keyboard(KeyboardCommand::Show) => {
+            print(out, &KeyboardReport::from(computer.keyboard()))?;
+            Ok(0)
+        }
+        Command::Keyboard(KeyboardCommand::Setup) => {
+            let mailbox = Mailbox::new(directory);
+            ask::ask_quickly(&mailbox, &Request::ShowSetup, computer)?;
+            print(out, &KeyboardReport::from(computer.keyboard()))?;
             Ok(0)
         }
     }
@@ -283,21 +355,71 @@ fn print(out: &mut impl Write, value: &impl Serialize) -> Result<(), CliError> {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
 
     use clap::CommandFactory as _;
-    use stackkey_core::{Config, Task};
+    use stackkey_core::{Config, LightMode, ModelLight, Settings, SettingsChange, Task};
+    use stackkey_device::{Effect, Layout, LightChange, Model};
 
     use super::*;
 
     const TASK: &str = r#"{"name":"New","steps":[{"type":"wait","ms":1}]}"#;
 
-    /// Runs a command line. Returns the exit code and the output.
+    type Fake<'a, Input, Output> = RefCell<Box<dyn FnMut(Input) -> Output + 'a>>;
+
+    /// A computer that permits only what the test expects.
+    struct FakeComputer<'a> {
+        open_app: Fake<'a, Window, std::io::Result<()>>,
+        lights: Fake<'a, LightRequest, Result<Lights, LightsError>>,
+        keyboard: Option<Device>,
+    }
+
+    impl Default for FakeComputer<'_> {
+        fn default() -> Self {
+            Self {
+                open_app: RefCell::new(Box::new(|_| panic!("unexpected start of the app"))),
+                lights: RefCell::new(Box::new(|_| panic!("unexpected use of the lights"))),
+                keyboard: None,
+            }
+        }
+    }
+
+    impl Computer for FakeComputer<'_> {
+        fn open_app(&self, window: Window) -> std::io::Result<()> {
+            self.open_app.borrow_mut()(window)
+        }
+
+        fn lights(&self, request: LightRequest) -> Result<Lights, LightsError> {
+            self.lights.borrow_mut()(request)
+        }
+
+        fn keyboard(&self) -> Option<Device> {
+            self.keyboard
+        }
+    }
+
+    /// Runs a command line that can show the window. Returns the exit code and the output.
     fn run(
         directory: &Path,
         line: &[&str],
         stdin: &str,
-        show_app: impl FnOnce() -> std::io::Result<()>,
+        mut show_app: impl FnMut() -> std::io::Result<()>,
+    ) -> Result<(u8, String), CliError> {
+        let computer = FakeComputer {
+            open_app: RefCell::new(Box::new(|window| {
+                assert_eq!(window, Window::Shown);
+                show_app()
+            })),
+            ..FakeComputer::default()
+        };
+        run_on(&computer, directory, line, stdin)
+    }
+
+    fn run_on(
+        computer: &FakeComputer<'_>,
+        directory: &Path,
+        line: &[&str],
+        stdin: &str,
     ) -> Result<(u8, String), CliError> {
         let line = [&["stackkey-cli"], line].concat();
         let command = Arguments::try_parse_from(line).unwrap().command;
@@ -307,8 +429,7 @@ mod tests {
             directory,
             &mut stdin.as_bytes(),
             &mut out,
-            show_app,
-            |_| panic!("this command does not use the lights"),
+            computer,
         )?;
         Ok((code, String::from_utf8(out).unwrap()))
     }
@@ -403,23 +524,173 @@ mod tests {
 
     /// Runs a `lights` command. Returns the request to the keyboard and the output.
     fn run_lights(line: &[&str], answer: Lights) -> (LightRequest, String) {
-        let line = [&["stackkey-cli", "lights"], line].concat();
-        let command = Arguments::try_parse_from(line).unwrap().command;
-        let mut out = Vec::new();
-        let mut sent = None;
-        let code = execute(
-            command,
-            Path::new("unused"),
-            &mut std::io::empty(),
-            &mut out,
-            || panic!("the lights do not need the app"),
-            |request| {
-                sent = Some(request);
+        let sent = Cell::new(None);
+        let computer = FakeComputer {
+            lights: RefCell::new(Box::new(|request| {
+                sent.set(Some(request));
                 Ok(answer)
-            },
-        );
-        assert_eq!(code.unwrap(), 0);
-        (sent.unwrap(), String::from_utf8(out).unwrap())
+            })),
+            ..FakeComputer::default()
+        };
+        let line = [&["lights"], line].concat();
+        let (code, out) = run_on(&computer, Path::new("unused"), &line, "").unwrap();
+        assert_eq!(code, 0);
+        (sent.get().unwrap(), out)
+    }
+
+    /// Runs a command line while the app answers its request. Returns the request, the exit
+    /// code and the output.
+    fn run_with_app(
+        line: &[&str],
+        answer: Option<&Answer>,
+    ) -> (Request, Result<(u8, String), CliError>) {
+        let directory = tempfile::tempdir().unwrap();
+        let mailbox = Mailbox::new(directory.path());
+        thread::scope(|scope| {
+            let app = scope.spawn(|| {
+                let start = Instant::now();
+                loop {
+                    if let Some((id, request)) = mailbox.take_requests().pop() {
+                        if let Some(answer) = answer {
+                            mailbox.answer(&id, answer).unwrap();
+                        }
+                        return request;
+                    }
+                    assert!(start.elapsed() < Duration::from_secs(10));
+                    thread::sleep(Duration::from_millis(5));
+                }
+            });
+            let result = run_on(&FakeComputer::default(), directory.path(), line, "");
+            (app.join().unwrap(), result)
+        })
+    }
+
+    #[test]
+    fn an_agent_runs_and_stops_a_saved_task() {
+        let message = "Step 1 failed".to_owned();
+        for (answer, code, output) in [
+            (
+                Some(Answer::Done),
+                0,
+                serde_json::json!({ "status": "done" }),
+            ),
+            (
+                Some(Answer::Failed { message }),
+                6,
+                serde_json::json!({ "status": "failed", "message": "Step 1 failed" }),
+            ),
+            (None, 4, serde_json::json!({ "status": "running" })),
+        ] {
+            let line = ["run", "c", "--wait", "1"];
+            let (request, result) = run_with_app(&line, answer.as_ref());
+            assert_eq!(request, Request::RunTask { key: PadKey::C });
+            let (exit, out) = result.unwrap();
+            let out: serde_json::Value = serde_json::from_str(&out).unwrap();
+            assert_eq!((exit, out), (code, output));
+        }
+        let (request, result) = run_with_app(&["stop"], Some(&Answer::Done));
+        assert_eq!(request, Request::StopTask);
+        assert_eq!(field(&result.unwrap().1, "status"), "done");
+    }
+
+    #[test]
+    fn an_agent_reads_and_changes_the_settings() {
+        let light = |mode, hue: Option<u16>| {
+            let hue = hue.map(|degrees| degrees.try_into().unwrap());
+            Some(ModelLight { mode, hue })
+        };
+        let settings = Settings {
+            language: "tr".into(),
+            autostart: true,
+            sound: false,
+            model_light: ModelLight::default(),
+        };
+        let answer = Answer::Settings { settings };
+        for (line, change) in [
+            (&["show"][..], SettingsChange::default()),
+            (
+                &[
+                    "set",
+                    "--language",
+                    "tr",
+                    "--autostart",
+                    "on",
+                    "--sound",
+                    "off",
+                ],
+                SettingsChange {
+                    language: Some("tr".into()),
+                    autostart: Some(true),
+                    sound: Some(false),
+                    model_light: None,
+                },
+            ),
+            (
+                &["set", "--model-light", "white"],
+                SettingsChange {
+                    model_light: light(LightMode::Single, None),
+                    ..SettingsChange::default()
+                },
+            ),
+            (
+                &["set", "--model-light", "120"],
+                SettingsChange {
+                    model_light: light(LightMode::Single, Some(120)),
+                    ..SettingsChange::default()
+                },
+            ),
+            (
+                &["set", "--model-light", "cycle"],
+                SettingsChange {
+                    model_light: light(LightMode::Cycle, Some(200)),
+                    ..SettingsChange::default()
+                },
+            ),
+        ] {
+            let line = [&["settings"], line].concat();
+            let (request, result) = run_with_app(&line, Some(&answer));
+            assert_eq!(request, Request::Settings { change });
+            let (code, out) = result.unwrap();
+            assert_eq!((code, field(&out, "language").as_str()), (0, "tr"));
+        }
+
+        let message = "no such language".to_owned();
+        let line = ["settings", "set", "--language", "xx"];
+        let (_, result) = run_with_app(&line, Some(&Answer::Failed { message }));
+        assert_eq!(result.unwrap_err().to_string(), "no such language");
+    }
+
+    #[test]
+    fn an_agent_reads_the_status_of_the_keyboard() {
+        let device = Device {
+            model: Some(Model::V2),
+            layout: Layout::StackKey,
+            outdated: true,
+        };
+        for (keyboard, expected) in [
+            (None, serde_json::json!({ "connected": false })),
+            (
+                Some(device),
+                serde_json::json!({
+                    "connected": true,
+                    "model": "v2",
+                    "layout": "stackkey",
+                    "outdated": true
+                }),
+            ),
+        ] {
+            let computer = FakeComputer {
+                keyboard,
+                ..FakeComputer::default()
+            };
+            let line = ["keyboard", "show"];
+            let (code, out) = run_on(&computer, Path::new("unused"), &line, "").unwrap();
+            let out: serde_json::Value = serde_json::from_str(&out).unwrap();
+            assert_eq!((code, out), (0, expected));
+        }
+        let (request, result) = run_with_app(&["keyboard", "setup"], Some(&Answer::Done));
+        assert_eq!(request, Request::ShowSetup);
+        assert_eq!(result.unwrap().0, 0);
     }
 
     #[test]
@@ -470,17 +741,21 @@ mod tests {
     }
 
     #[test]
-    fn incorrect_light_options_are_refused() {
+    fn incorrect_options_are_refused() {
         for line in [
-            &[][..],
-            &["off", "--color", "ff0000"],
-            &["on", "--effect", "disco"],
-            &["on", "--color", "red"],
-            &["on", "--color", "000000"],
-            &["on", "--brightness", "0"],
-            &["on", "--brightness", "101"],
+            &["lights"][..],
+            &["lights", "off", "--color", "ff0000"],
+            &["lights", "on", "--effect", "disco"],
+            &["lights", "on", "--color", "red"],
+            &["lights", "on", "--color", "000000"],
+            &["lights", "on", "--brightness", "0"],
+            &["lights", "on", "--brightness", "101"],
+            &["settings", "set"],
+            &["settings", "set", "--sound", "yes"],
+            &["settings", "set", "--model-light", "360"],
+            &["settings", "set", "--model-light", "red"],
         ] {
-            let line = [&["stackkey-cli", "lights"], line].concat();
+            let line = [&["stackkey-cli"], line].concat();
             assert!(Arguments::try_parse_from(line).is_err());
         }
     }

@@ -13,6 +13,7 @@ export const COLORS = [
 /** Time from one color of the cycle to the next color, in seconds. */
 export const COLOR_TIME = 4;
 
+/** The same type as `ModelLight` in crates/stackkey-core. */
 export interface Light {
   /** `cycle` goes slowly through all colors. `single` shows one color. */
   mode: "cycle" | "single";
@@ -37,24 +38,4 @@ export function cycleHue(seconds: number): number {
 /** Gives the hue that the lights show at a time. `null` is white. */
 export function hueAt(light: Light, seconds: number): number | null {
   return light.mode === "cycle" ? cycleHue(seconds) : light.hue;
-}
-
-const STORAGE_KEY = "light";
-
-export function saveLight(light: Light): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(light));
-}
-
-/** Reads the saved light. If there is no correct value, the lights show the cycle. */
-export function loadLight(): Light {
-  const light: Light = { mode: "cycle", hue: COLORS[0].hue };
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") as Partial<Light> | null;
-    if (saved?.mode === "single") light.mode = "single";
-    const hue = saved?.hue;
-    if (hue === null || (typeof hue === "number" && hue >= 0 && hue < 360)) light.hue = hue;
-  } catch {
-    // The saved text is not JSON. Use the default light.
-  }
-  return light;
 }

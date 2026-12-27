@@ -1,4 +1,5 @@
 // The same types as in crates/stackkey-core.
+import type { Light } from "./light";
 
 export const PAD_KEYS = ["logo", "c", "v"] as const;
 export type PadKey = (typeof PAD_KEYS)[number];
@@ -34,7 +35,18 @@ export interface Task {
   steps: Step[];
 }
 
-export type Config = { version: number; language: string } & Record<PadKey, Task>;
+/** The part of the settings file that the window reads. */
+export type Config = Record<PadKey, Task>;
+
+/** The settings of the app, without the tasks. */
+export interface Settings {
+  language: string;
+  autostart: boolean;
+  /** The model makes sounds. */
+  sound: boolean;
+  /** The lights of the model. */
+  modelLight: Light;
+}
 
 export const MODELS = ["v2", "v1"] as const;
 export type Model = (typeof MODELS)[number];
@@ -78,7 +90,7 @@ export type FlashProblem =
 export interface Snapshot {
   config: Config;
   notices: string[];
-  autostart: boolean;
+  settings: Settings;
   device: Device | null;
   macos: boolean;
   /** The path of the command line for AI agents. */

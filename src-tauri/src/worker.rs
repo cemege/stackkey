@@ -3,7 +3,7 @@ use std::{
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
-        mpsc::{SyncSender, TrySendError, sync_channel},
+        mpsc::{Sender, SyncSender, TrySendError, channel, sync_channel},
     },
     thread,
     time::{Duration, Instant},
@@ -51,8 +51,19 @@ enum TaskEvent {
 trait Host: Send + 'static {
     /// Runs the task of `key`.
     fn run(&mut self, key: PadKey) -> Result<(), StepError>;
-    /// Gets the result after the worker is ready for the next key press.
-    fn finish(&mut self, key: PadKey, result: Result<(), StepError>);
+    /// Gets the result after the worker is ready for the next key press. Returns the same
+    /// result with a text for the user.
+    fn finish(&mut self, key: PadKey, result: Result<(), StepError>) -> TaskResult;
+}
+
+/// How a task ended. The error is a text in the language of the user.
+type TaskResult = Result<(), String>;
+
+/// A key press that waits for its task.
+struct Press {
+    key: PadKey,
+    /// Gets the result, if somebody waits for it.
+    reply: Option<Sender<TaskResult>>,
 }
 
 /// Runs the saved tasks and tells the window about them.
@@ -68,24 +79,27 @@ impl Host for Desktop {
         run_task(&task, &mut self.executor)
     }
 
-    fn finish(&mut self, key: PadKey, result: Result<(), StepError>) {
+    fn finish(&mut self, key: PadKey, result: Result<(), StepError>) -> TaskResult {
         let scripts = self.executor.take_reports();
-        let event = match result {
+        let result =
+            result.map_err(|error| self.app.state::<AppState>().language().step_error(&error));
+        let event = match result.clone() {
             Ok(()) => TaskEvent::Done { key, scripts },
-            Err(error) => TaskEvent::Failed {
+            Err(message) => TaskEvent::Failed {
                 key,
-                message: self.app.state::<AppState>().language().step_error(&error),
+                message,
                 scripts,
             },
         };
         report(&self.app, &event);
+        result
     }
 }
 
 /// Runs the tasks one after the other in a background thread.
 #[derive(Debug)]
 pub struct Worker {
-    queue: SyncSender<PadKey>,
+    queue: SyncSender<Press>,
     stop: StopSignal,
     busy: Arc<AtomicBool>,
 }
@@ -100,7 +114,7 @@ impl Worker {
     }
 
     fn with_host<H: Host>(host: impl FnOnce(StopSignal) -> H) -> io::Result<Self> {
-        let (queue, requests) = sync_channel::<PadKey>(QUEUE);
+        let (queue, requests) = sync_channel::<Press>(QUEUE);
         let worker = Self {
             queue,
             stop: StopSignal::default(),
@@ -109,7 +123,7 @@ impl Worker {
         let (stop, busy) = (worker.stop.clone(), Arc::clone(&worker.busy));
         let mut host = host(stop.clone());
         thread::Builder::new().name("tasks".into()).spawn(move || {
-            while let Ok(key) = requests.recv() {
+            while let Ok(Press { key, reply }) = requests.recv() {
                 stop.clear();
                 busy.store(true, Ordering::SeqCst);
                 let result = host.run(key);
@@ -118,7 +132,11 @@ impl Worker {
                     while requests.try_recv().is_ok() {}
                 }
                 busy.store(false, Ordering::SeqCst);
-                host.finish(key, result);
+                let result = host.finish(key, result);
+                if let Some(reply) = reply {
+                    // Nobody waits for the result if the app closes.
+                    let _ = reply.send(result);
+                }
             }
         })?;
         Ok(worker)
@@ -141,7 +159,20 @@ impl Worker {
 
     /// Adds the task of `key` to the queue.
     pub fn request(&self, key: PadKey) {
-        match self.queue.try_send(key) {
+        self.add(Press { key, reply: None });
+    }
+
+    /// Runs the task of `key` and waits for its end. Returns `None` if the task did not
+    /// start, because the queue was full or a stop removed it.
+    pub fn run(&self, key: PadKey) -> Option<TaskResult> {
+        let (reply, result) = channel();
+        let reply = Some(reply);
+        self.add(Press { key, reply });
+        result.recv().ok()
+    }
+
+    fn add(&self, press: Press) {
+        match self.queue.try_send(press) {
             Ok(()) => {}
             Err(TrySendError::Full(_)) => {
                 log::info!("the queue is full, the app ignores this press");
@@ -169,7 +200,7 @@ fn report(app: &AppHandle, event: &TaskEvent) {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc::{Receiver, Sender, channel};
+    use std::sync::mpsc::Receiver;
 
     use serde_json::json;
 
@@ -199,9 +230,10 @@ mod tests {
             Ok(())
         }
 
-        fn finish(&mut self, key: PadKey, result: Result<(), StepError>) {
+        fn finish(&mut self, key: PadKey, result: Result<(), StepError>) -> TaskResult {
             // There is no receiver when the test is complete.
             let _ = self.finished.send((key, result.is_ok()));
+            result.map_err(|error| error.to_string())
         }
     }
 
@@ -272,6 +304,33 @@ mod tests {
         test.worker.request(PadKey::V);
         test.end.send(()).unwrap();
         assert_eq!(test.next_result(), (PadKey::V, true));
+    }
+
+    #[test]
+    fn a_program_can_wait_for_the_end_of_a_task() {
+        let test = Test::new();
+        thread::scope(|scope| {
+            let run = scope.spawn(|| test.worker.run(PadKey::C));
+            // The first task ends, and then the task of the program.
+            test.end.send(()).unwrap();
+            assert_eq!(test.started.recv_timeout(LIMIT), Ok(PadKey::C));
+            test.end.send(()).unwrap();
+            assert_eq!(run.join().unwrap(), Some(Ok(())));
+
+            let run = scope.spawn(|| test.worker.run(PadKey::V));
+            assert_eq!(test.started.recv_timeout(LIMIT), Ok(PadKey::V));
+            test.worker.stop();
+            assert!(matches!(run.join().unwrap(), Some(Err(_))));
+        });
+    }
+
+    #[test]
+    fn a_program_knows_that_its_task_did_not_start() {
+        let test = Test::new();
+        for _ in 0..QUEUE {
+            test.worker.request(PadKey::C);
+        }
+        assert_eq!(test.worker.run(PadKey::V), None);
     }
 
     #[test]

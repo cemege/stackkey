@@ -1,7 +1,10 @@
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{
+    Mutex, MutexGuard, PoisonError,
+    atomic::{AtomicBool, Ordering},
+};
 
 use stackkey_core::{
-    Config, Decision, Inbox, LoadOutcome, PadKey, Proposal, Store, StoreError, Task,
+    Config, Decision, Inbox, LoadOutcome, PadKey, Proposal, SettingsChange, Store, StoreError, Task,
 };
 use tauri::{AppHandle, Manager as _};
 
@@ -17,6 +20,8 @@ pub struct AppState {
     /// The proposals that the window shows. An approval applies to these and
     /// not to the files, because a file can change while the user reads.
     shown: Mutex<Vec<Proposal>>,
+    /// The window must open the keyboard setup.
+    setup: AtomicBool,
 }
 
 impl AppState {
@@ -46,6 +51,7 @@ impl AppState {
             config: Mutex::new(config),
             notices: Mutex::new(notices),
             shown: Mutex::default(),
+            setup: AtomicBool::new(false),
         })
     }
 
@@ -70,12 +76,47 @@ impl AppState {
         })
     }
 
-    /// Saves the language that the user selected.
-    pub fn save_language(&self, tag: &str) -> Result<(), String> {
+    /// Saves the settings that are in the settings file. The system has the autostart entry.
+    pub fn save_settings(&self, change: SettingsChange) -> Result<(), String> {
+        let SettingsChange {
+            language,
+            autostart: _,
+            sound,
+            model_light,
+        } = change;
+        if language.is_none() && sound.is_none() && model_light.is_none() {
+            return Ok(());
+        }
         self.change(|config| {
-            config.set_language(tag);
+            if let Some(tag) = language {
+                if !Language::exists(&tag) {
+                    let language = Language::find(config.language());
+                    return Err(language.fill(
+                        "error.unknownLanguage",
+                        &[("tag", &tag), ("tags", &Language::tags().join(", "))],
+                    ));
+                }
+                config.set_language(&tag);
+            }
+            if let Some(sound) = sound {
+                config.set_sound(sound);
+            }
+            if let Some(light) = model_light {
+                config.set_model_light(light);
+            }
             Ok(())
         })
+    }
+
+    /// Asks the window to open the keyboard setup. The window reads this when it opens,
+    /// because it possibly does not exist now.
+    pub fn request_setup(&self) {
+        self.setup.store(true, Ordering::Release);
+    }
+
+    /// Tells one time if the window must open the keyboard setup.
+    pub fn take_setup_request(&self) -> bool {
+        self.setup.swap(false, Ordering::AcqRel)
     }
 
     /// Returns the language that the user selected.
@@ -140,9 +181,16 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 mod tests {
     use std::{fs, path::Path};
 
-    use stackkey_core::{ProposalStatus, Step};
+    use stackkey_core::{LightMode, ModelLight, ProposalStatus, Step};
 
     use super::*;
+
+    fn language(tag: &str) -> SettingsChange {
+        SettingsChange {
+            language: Some(tag.into()),
+            ..SettingsChange::default()
+        }
+    }
 
     fn task(name: &str) -> Task {
         Task {
@@ -161,7 +209,7 @@ mod tests {
         let state = open(directory.path());
         assert_eq!(state.config(), Config::default());
         state.save_task(PadKey::C, task("New")).unwrap();
-        state.save_language("tr").unwrap();
+        state.save_settings(language("tr")).unwrap();
         assert_eq!(state.task(PadKey::C), task("New"));
 
         let restarted = open(directory.path());
@@ -181,6 +229,53 @@ mod tests {
     }
 
     #[test]
+    fn only_the_settings_in_the_change_change() {
+        let directory = tempfile::tempdir().unwrap();
+        let state = open(directory.path());
+        state.save_settings(SettingsChange::default()).unwrap();
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 0);
+
+        let light = ModelLight {
+            mode: LightMode::Single,
+            hue: None,
+        };
+        let change = SettingsChange {
+            sound: Some(false),
+            model_light: Some(light),
+            ..SettingsChange::default()
+        };
+        state.save_settings(change).unwrap();
+        state.save_settings(language("tr")).unwrap();
+        let config = open(directory.path()).config();
+        assert_eq!(config.language(), "tr");
+        assert!(!config.sound());
+        assert_eq!(config.model_light(), light);
+    }
+
+    #[test]
+    fn an_unknown_language_changes_nothing() {
+        let directory = tempfile::tempdir().unwrap();
+        let state = open(directory.path());
+        let change = SettingsChange {
+            sound: Some(false),
+            ..language("xx")
+        };
+        let error = state.save_settings(change).unwrap_err();
+        assert!(error.contains("xx") && error.contains("en, tr"), "{error}");
+        assert_eq!(state.config(), Config::default());
+    }
+
+    #[test]
+    fn the_window_opens_the_setup_one_time() {
+        let directory = tempfile::tempdir().unwrap();
+        let state = open(directory.path());
+        assert!(!state.take_setup_request());
+        state.request_setup();
+        assert!(state.take_setup_request());
+        assert!(!state.take_setup_request());
+    }
+
+    #[test]
     fn the_memory_does_not_change_when_the_disk_refuses() {
         let directory = tempfile::tempdir().unwrap();
         let folder = directory.path().join("settings");
@@ -188,7 +283,7 @@ mod tests {
         // A file with the name of the folder makes each save fail.
         fs::write(&folder, "").unwrap();
         assert!(state.save_task(PadKey::C, task("New")).is_err());
-        assert!(state.save_language("tr").is_err());
+        assert!(state.save_settings(language("tr")).is_err());
         assert_eq!(state.config(), Config::default());
     }
 

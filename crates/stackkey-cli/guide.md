@@ -4,10 +4,18 @@ StackKey gives a task to each of the three keys of a small keyboard. The keys ar
 `logo` (left), `c` (middle) and `v` (right). A task has a name and a list of steps.
 When the user presses the key, StackKey does the steps in sequence.
 
-You can read the tasks and propose a new task. You cannot save or run a task. The user
-approves or rejects each proposal in the StackKey window.
+| You want to | Command | Approval of the user |
+| --- | --- | --- |
+| Read the tasks | `stackkey-cli show` | no |
+| Change a task | `stackkey-cli propose` | yes, in the StackKey window |
+| Run or stop a saved task | `stackkey-cli run`, `stackkey-cli stop` | no |
+| Control the lights of the keyboard | `stackkey-cli lights` | no |
+| Read or change the settings of the app | `stackkey-cli settings` | no |
+| Read the status of the keyboard, or open its setup | `stackkey-cli keyboard` | no |
 
-You can also set the lights of the keyboard. This needs no approval.
+You cannot save a task yourself. `stackkey-cli COMMAND --help` shows the options of a command.
+Exit code 0 is a success and exit code 1 is an error. The error output gives the cause. Exit
+code 2 is an incorrect command line.
 
 ## Change a task
 
@@ -29,8 +37,19 @@ standard input.
 | `pending` | 4 | There is no answer yet. Use `stackkey-cli status ID` later. |
 | `unknown` | 5 | The id is not known, or a newer proposal for the same key replaced it. |
 
-Exit code 1 is an error. The error output gives the cause. Exit code 2 is an incorrect
-command line.
+## Run a task
+
+`stackkey-cli run c` does the same as a press of the C key: it runs the saved task. Run a task
+only if the user asked for it. A step such as `typeText` or `shortcut` uses the window that is
+active, and this can be the terminal where you work.
+
+| Status | Exit code | Meaning |
+| --- | --- | --- |
+| `done` | 0 | The task ended. |
+| `failed` | 6 | A step failed, or the task did not start. `message` gives the cause. |
+| `running` | 4 | The task continues after the maximum time. Use `--wait SECONDS` for a longer time. |
+
+`stackkey-cli stop` stops the task that runs now and removes the tasks that wait.
 
 ## Lights
 
@@ -74,6 +93,37 @@ effect `solid`. The output can show a color that is slightly different.
   keyboard, and this memory wears out. Use an effect that moves.
 - If the output tells that the firmware is missing or too old, tell the user. They install
   the firmware in the StackKey window.
+
+## Settings
+
+`stackkey-cli settings show` prints the settings. `stackkey-cli settings set` changes one or
+more of them, for example `stackkey-cli settings set --language tr --sound off`.
+
+| Option | Value |
+| --- | --- |
+| `--language` | The language tag, such as `en` or `tr` |
+| `--autostart` | `on` or `off`: StackKey starts together with the computer |
+| `--sound` | `on` or `off`: the model on the screen makes sounds |
+| `--model-light` | The lights of the model on the screen: `cycle`, `white`, or a hue from 0 (red) to 359 |
+
+`--model-light` does not change the lights of the keyboard. Use `lights` for them.
+
+## Keyboard
+
+`stackkey-cli keyboard show` prints the status:
+
+- `connected`: the keyboard is connected.
+- `model`: `v1` or `v2`. It is `null` if the keyboard does not tell its model.
+- `layout`: `stackkey` if the StackKey firmware is installed. With `factory`, the keys cannot
+  start tasks.
+- `outdated`: StackKey has a newer firmware.
+
+You cannot install the firmware, because the user must confirm it and possibly disconnect the
+cable. `stackkey-cli keyboard setup` opens the window for this. Tell the user to click the
+button in it.
+
+`run`, `stop`, `settings` and `keyboard setup` need the StackKey app. They start it if it does
+not run.
 
 ## Rules
 
@@ -125,8 +175,9 @@ not the path of a script file. Then the user can read what they approve.
 - A script fails if its exit code is not zero. Then the task stops.
 - StackKey stops a script that is longer than its time limit.
 - The script starts in the home folder of the user.
-- You cannot run the script. Ask the user to click "Test" in StackKey and to tell you the
-  output or the error.
+- You do not get the output of the script, because it can contain private data. After the
+  approval, you can run the task to see if it fails. If you need the output, ask the user to
+  click "Test" in StackKey and to copy it.
 
 ```json
 {

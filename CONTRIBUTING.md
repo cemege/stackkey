@@ -18,7 +18,7 @@ with sample data. To test the full app, send F16, F17 or F18 from a key remapper
 | Folder | What it holds |
 | --- | --- |
 | `crates/stackkey-core` | Tasks, validation, storage. It does not call the operating system, thus it is easy to test. |
-| `crates/stackkey-cli` | Command line for AI agents. It proposes tasks and the user approves them in the app. It also sets the lights. |
+| `crates/stackkey-cli` | Command line for AI agents. It proposes tasks and the user approves them in the app. It also runs saved tasks and changes the lights and the settings. |
 | `crates/stackkey-device` | Finds the macropad and sends commands to its firmware |
 | `crates/stackkey-flash` | Writes firmware through the USB bootloader. Its tests simulate the bootloader. |
 | `crates/stackkey-driver` | Selects the WinUSB driver on Windows. One test needs administrator rights, thus only CI runs it. |

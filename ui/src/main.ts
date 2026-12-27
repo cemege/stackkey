@@ -5,7 +5,6 @@ import { Editor } from "./editor";
 import { openGuide } from "./guide";
 import { icon, setIcon } from "./icons";
 import { LANGUAGES, setLanguage, t } from "./language";
-import { loadLight, saveLight } from "./light";
 import { LightMenu } from "./lightMenu";
 import { LEGEND_FONT } from "./scene/keycap";
 import { loadParts } from "./scene/parts";
@@ -22,10 +21,10 @@ async function start(): Promise<void> {
     loadParts(),
     document.fonts.load(LEGEND_FONT, "CV"),
   ]);
-  setLanguage(state.config.language);
+  setLanguage(state.settings.language);
   const ui = document.querySelector<HTMLElement>("#ui")!;
   const canvas = document.querySelector<HTMLCanvasElement>("#stage")!;
-  const sound = new SwitchSound();
+  const sound = new SwitchSound(state.settings.sound);
 
   const press = (key: PadKey, down: boolean) => {
     stage.press(key, down);
@@ -39,15 +38,19 @@ async function start(): Promise<void> {
     refresh();
   };
 
-  const light = loadLight();
+  const light = state.settings.modelLight;
   const stage = new Stage(canvas, parts, light, {
     select,
     press,
     plug: (connected) => sound.plug(connected),
   });
-  const lightMenu = new LightMenu(light, (changed) => {
-    stage.setLight(changed);
-    saveLight(changed);
+  let save = 0;
+  const lightMenu = new LightMenu(light, (modelLight) => {
+    state.settings.modelLight = modelLight;
+    stage.setLight(modelLight);
+    // The slider sends many colors. Save only the last one.
+    clearTimeout(save);
+    save = window.setTimeout(() => api.changeSettings({ modelLight }).catch((error: unknown) => complain(String(error))), 300);
   });
   const editor = new Editor(state.macos, {
     save: async (key, task) => {
@@ -80,8 +83,10 @@ async function start(): Promise<void> {
       update ? "status.update" : ready ? "status.ready" : state.device ? "status.setup" : "status.missing",
     );
   };
-  status.onclick = async () => {
-    Object.assign(state, await api.state());
+  const openSetup = async () => {
+    const { device, settings } = await api.state();
+    state.device = device;
+    state.settings.autostart = settings.autostart;
     showStatus();
     openGuide({
       device: state.device,
@@ -95,19 +100,25 @@ async function start(): Promise<void> {
           return state.device;
         },
       },
-      autostart: state.autostart,
-      setAutostart: (enabled) => api.setAutostart(enabled),
+      autostart: state.settings.autostart,
+      setAutostart: (autostart) => api.changeSettings({ autostart }),
       openFirmwareFolder: () => api.openFirmwareFolder(),
       cli: state.cli,
     });
+  };
+  status.onclick = openSetup;
+  /** Opens the setup if a different program asked for it. */
+  const askSetup = async () => {
+    if ((await api.takeSetupRequest()) && !document.querySelector("dialog.guide:not(.approval)")) await openSetup();
   };
 
   const mute = h("button", { type: "button", className: "chip" });
   const showSound = () =>
     sound.enabled ? setIcon(mute, "soundOn", t("sound.on")) : setIcon(mute, "soundOff", t("sound.off"));
   mute.onclick = () => {
-    sound.toggle();
+    sound.enabled = !sound.enabled;
     showSound();
+    api.changeSettings({ sound: sound.enabled }).catch((error: unknown) => complain(String(error)));
   };
   const reset = h("button", { type: "button", className: "chip" });
   reset.onclick = () => stage.resetView();
@@ -125,13 +136,13 @@ async function start(): Promise<void> {
   language.append(...LANGUAGES.map(({ tag, name }) => h("option", { value: tag }, name)));
   language.onchange = () => {
     const tag = language.value;
-    api.setLanguage(tag).then(
+    api.changeSettings({ language: tag }).then(
       () => {
-        state.config.language = tag;
+        state.settings.language = tag;
         translate();
       },
       (error: unknown) => {
-        language.value = state.config.language;
+        language.value = state.settings.language;
         complain(String(error));
       },
     );
@@ -139,7 +150,7 @@ async function start(): Promise<void> {
 
   /** Sets all texts that are always in the window. */
   const translate = () => {
-    language.value = setLanguage(state.config.language);
+    language.value = setLanguage(state.settings.language);
     language.setAttribute("aria-label", t("language.label"));
     language.title = t("language.label");
     canvas.setAttribute("aria-label", t("stage.label"));
@@ -149,6 +160,14 @@ async function start(): Promise<void> {
     showSound();
     lightMenu.translate();
     editor.translate();
+  };
+  /** Shows the settings that a different program changed. */
+  const showSettings = async () => {
+    state.settings = (await api.state()).settings;
+    sound.enabled = state.settings.sound;
+    lightMenu.set(state.settings.modelLight);
+    stage.setLight(state.settings.modelLight);
+    translate();
   };
   const refresh = () => {
     for (const key of PAD_KEYS) {
@@ -219,8 +238,13 @@ async function start(): Promise<void> {
   refresh();
   if (state.notices.length > 0) complain(state.notices.join("\n"));
 
-  await api.onShown(() => void askProposals());
+  await api.onSettings(() => void showSettings());
+  await api.onShown(() => {
+    void askProposals();
+    void askSetup();
+  });
   void askProposals();
+  void askSetup();
   await api.onKey(({ key, down }) => {
     press(key, down);
     if (!working) {

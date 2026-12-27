@@ -51,6 +51,15 @@ test("the user selects a color with a swatch or the slider", () => {
   expect(swatches.some((s) => s.getAttribute("aria-pressed") === "true")).toBe(false);
 });
 
+test("the menu shows a light from a different program", () => {
+  const { menu, modes, colors, slider, changed } = setup();
+  menu.set({ mode: "single", hue: 120 });
+  expect(modes[1]!.getAttribute("aria-pressed")).toBe("true");
+  expect(colors.hidden).toBe(false);
+  expect(slider.value).toBe("120");
+  expect(changed).not.toHaveBeenCalled();
+});
+
 test("a click outside or Escape closes the menu", () => {
   const { button, popup } = setup();
   const outside = vi.fn();
