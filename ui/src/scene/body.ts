@@ -1,6 +1,6 @@
 import {
   BackSide, BoxGeometry, CircleGeometry, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, Mesh,
-  MeshPhysicalMaterial, MeshStandardMaterial, PointLight, Shape, type BufferGeometry, type Material,
+  MeshPhysicalMaterial, MeshStandardMaterial, PointLight, Shape, SRGBColorSpace, type BufferGeometry, type Material,
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { acrylic, DEPTH, HEIGHT, NOTCH, WIDTH } from "./acrylic";
@@ -10,15 +10,15 @@ import type { Parts } from "./parts";
 /** Distance from the case to the bottom of the keycap. */
 export const SWITCH = 0.31;
 
-/** Time for one cycle through all colors, in seconds. The real pad has this value. */
-const CYCLE = 43.2;
-
 export interface Body {
   group: Group;
   /** The present color of the lights. */
   light: Color;
-  /** Calculates the light color. `boost` makes the light brighter after a press. */
-  glow(time: number, boost: number): void;
+  /**
+   * Moves the light color to a hue in degrees. `null` is white. `boost` makes the
+   * light brighter after a press.
+   */
+  glow(hue: number | null, dt: number, boost: number): void;
 }
 
 /** Makes a horizontal plate with round corners. Its top is at y = 0. */
@@ -84,6 +84,8 @@ export function createBody(parts: Parts): Body {
   };
 
   const light = new Color();
+  const target = new Color();
+  let base: Color | null = null;
   const case_ = acrylic(light);
   add(plate(WIDTH, DEPTH, HEIGHT - 0.03, 0.1), case_, 0, 0, 0);
   // The bottom cover is a different part and is a little smaller. It has screws.
@@ -141,9 +143,12 @@ export function createBody(parts: Parts): Body {
   return {
     group,
     light,
-    glow(time, boost) {
-      const power = 1 + boost * 0.9;
-      light.setHSL((0.53 + time / CYCLE) % 1, 1, 0.5).multiplyScalar(power);
+    glow(hue, dt, boost) {
+      // White uses the three lamps. Thus decrease it to the brightness of a color.
+      if (hue === null) target.setScalar(0.5);
+      else target.setHSL(hue / 360, 1, 0.5, SRGBColorSpace);
+      base = base ? base.lerp(target, 1 - Math.exp(-6 * dt)) : target.clone();
+      light.copy(base).multiplyScalar(1 + boost * 0.9);
       for (const lamp of lamps) {
         lamp.color.copy(light);
         lamp.intensity = 0.7;

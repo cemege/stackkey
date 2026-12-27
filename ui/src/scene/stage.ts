@@ -8,6 +8,7 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { hueAt, type Light } from "../light";
 import { PAD_KEYS, type PadKey } from "../types";
 import { createBody, SWITCH, type Body } from "./body";
 import { createKeycap, type Keycap } from "./keycap";
@@ -82,6 +83,7 @@ export class Stage {
   readonly #tip = new Spring(0, 90, 9);
   #home: Quaternion | null = null;
   #flash = 0;
+  #light: Light;
   #rings: { mesh: Mesh; age: number }[] = [];
   #drag: { x: number; y: number; moved: boolean; key: PadKey | null } | null = null;
   #time = 0;
@@ -89,9 +91,10 @@ export class Stage {
   #slow = 0;
   #panel = 0;
 
-  constructor(canvas: HTMLCanvasElement, parts: Parts, handlers: Handlers) {
+  constructor(canvas: HTMLCanvasElement, parts: Parts, light: Light, handlers: Handlers) {
     this.#body = createBody(parts);
     this.#handlers = handlers;
+    this.#light = light;
     this.#renderer = new WebGLRenderer({ canvas, powerPreference: "low-power" });
     const ratio = Math.min(devicePixelRatio, 2);
     this.#renderer.setPixelRatio(ratio);
@@ -168,6 +171,10 @@ export class Stage {
     // Nothing holds the pad in space. Thus each press moves it a small distance.
     this.#kick.velocity -= 1.5;
     this.#tip.velocity += (PAD_KEYS.indexOf(key) - 1) * -1.1;
+  }
+
+  setLight(light: Light): void {
+    this.#light = light;
   }
 
   /** Shows a result as a light in the key. Each result has its color. */
@@ -303,7 +310,8 @@ export class Stage {
     this.#pad.position.x = this.#tip.step(dt) * 0.4;
 
     this.#flash *= Math.exp(-5 * dt);
-    this.#body.glow(calm ? 0 : this.#time, this.#flash);
+    // A slow change of color is not motion. Thus it continues with reduced motion.
+    this.#body.glow(hueAt(this.#light, this.#time), dt, this.#flash);
     for (const key of PAD_KEYS) {
       const state = this.#keys[key];
       const down = Math.max(-0.12, state.travel.step(dt)) * TRAVEL;
