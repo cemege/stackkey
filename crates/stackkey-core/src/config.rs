@@ -19,21 +19,24 @@ impl PadKey {
     pub const ALL: [Self; 3] = [Self::Logo, Self::C, Self::V];
 }
 
-/// Everything the user has set up.
+/// All settings of the user.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
     version: u32,
+    /// Files of the first builds do not have this field.
+    #[serde(default = "default_language")]
+    language: String,
     logo: Task,
     c: Task,
     v: Task,
 }
 
 impl Config {
-    /// File format version written by this release.
+    /// Version of the file format.
     pub const VERSION: u32 = 1;
 
-    /// Returns the task assigned to `key`.
+    /// Returns the task of `key`.
     #[must_use]
     pub fn task(&self, key: PadKey) -> &Task {
         match key {
@@ -43,11 +46,12 @@ impl Config {
         }
     }
 
-    /// Assigns `task` to `key`.
+    /// Gives `task` to `key`.
     ///
     /// # Errors
     ///
-    /// Returns an error, and changes nothing, if the task breaks a rule.
+    /// Returns an error if the task does not obey a rule. Then the old task
+    /// stays.
     pub fn set_task(&mut self, key: PadKey, task: Task) -> Result<(), ValidationError> {
         task.validate()?;
         *match key {
@@ -58,17 +62,32 @@ impl Config {
         Ok(())
     }
 
-    /// Whether the version is known and every task is acceptable.
+    /// Tells if the version is known and all tasks obey the rules.
     pub(crate) fn is_usable(&self) -> bool {
         self.version == Self::VERSION
             && PadKey::ALL
                 .iter()
                 .all(|key| self.task(*key).validate().is_ok())
     }
+
+    /// Returns the language tag that the user selected, for example `tr`.
+    #[must_use]
+    pub fn language(&self) -> &str {
+        &self.language
+    }
+
+    /// Sets the language tag. The core does not know which languages exist.
+    pub fn set_language(&mut self, language: &str) {
+        language.clone_into(&mut self.language);
+    }
+}
+
+fn default_language() -> String {
+    "en".to_owned()
 }
 
 impl Default for Config {
-    /// What the keycaps promise: Stack Overflow, copy and paste.
+    /// Makes the initial settings: open Stack Overflow, copy and paste.
     fn default() -> Self {
         let shortcut = |name: &str, key| Task {
             name: name.into(),
@@ -81,14 +100,15 @@ impl Default for Config {
         };
         Self {
             version: Self::VERSION,
+            language: default_language(),
             logo: Task {
                 name: "Stack Overflow".into(),
                 steps: vec![Step::OpenUrl {
                     url: "https://stackoverflow.com".into(),
                 }],
             },
-            c: shortcut("Kopyala", 'C'),
-            v: shortcut("Yapıştır", 'V'),
+            c: shortcut("Copy", 'C'),
+            v: shortcut("Paste", 'V'),
         }
     }
 }
@@ -98,15 +118,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn defaults_are_usable() {
+    fn initial_settings_are_usable() {
         assert!(Config::default().is_usable());
     }
 
     #[test]
-    fn a_refused_task_leaves_the_old_one_in_place() {
+    fn a_file_without_a_language_is_english() {
+        let json = serde_json::to_string(&Config::default()).unwrap();
+        let old = json.replace("\"language\":\"en\",", "");
+        assert_ne!(json, old);
+        let config: Config = serde_json::from_str(&old).unwrap();
+        assert_eq!(config.language(), "en");
+    }
+
+    #[test]
+    fn an_incorrect_task_does_not_replace_the_old_one() {
         let mut config = Config::default();
         let bad = Task {
-            name: "Kötü".into(),
+            name: "Bad".into(),
             steps: vec![Step::OpenUrl {
                 url: "file:///x".into(),
             }],
@@ -120,7 +149,7 @@ mod tests {
         for key in PadKey::ALL {
             let mut config = Config::default();
             let task = Task {
-                name: "Yeni".into(),
+                name: "New".into(),
                 steps: vec![],
             };
             config.set_task(key, task.clone()).unwrap();

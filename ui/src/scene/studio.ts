@@ -1,8 +1,8 @@
 import { BackSide, BoxGeometry, Color, Mesh, MeshBasicMaterial, PlaneGeometry, Scene } from "three";
 
 /**
- * What the pad mirrors: a dark room with a few soft boxes, the way products are
- * photographed. Long bright panels give the edges clean highlights.
+ * Makes the room that the pad reflects. The room is dark and has large light
+ * panels, as in a photo studio. The panels make clear reflections on the edges.
  */
 export function createStudio(): Scene {
   const scene = new Scene();

@@ -3140,6 +3140,7 @@ dependencies = [
  "log",
  "open",
  "serde",
+ "serde_json",
  "stackkey-core",
  "tauri",
  "tauri-build",

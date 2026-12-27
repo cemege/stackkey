@@ -1,4 +1,4 @@
-/** Synthesised switch sounds, so no recording has to be shipped. */
+/** Makes the switch sounds. There is no recording. */
 export class SwitchSound {
   #context: AudioContext | null = null;
   enabled = localStorage.getItem("sound") !== "off";
@@ -17,13 +17,13 @@ export class SwitchSound {
     this.#hit(330, 3000, 0.2);
   }
 
-  /** A low body thump plus a short burst of filtered noise for the plastic. */
+  /** Plays a low tone for the case and short noise for the plastic. */
   #hit(body: number, plastic: number, volume: number): void {
     if (!this.enabled) return;
     const ctx = (this.#context ??= new AudioContext());
     void ctx.resume();
     const now = ctx.currentTime;
-    // Slightly different each time, as no two real presses sound the same.
+    // Change the sound a little each time, because real presses also change.
     const vary = 0.96 + Math.random() * 0.08;
 
     const out = ctx.createGain();

@@ -1,13 +1,30 @@
 use tauri::{
-    AppHandle, Manager as _,
+    AppHandle, Manager as _, Wry,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
-/// Adds the tray icon that keeps the app reachable while its window is closed.
+use crate::{language::Language, state::AppState};
+
+/// The menu items of the tray icon.
+pub struct TrayMenu {
+    show: MenuItem<Wry>,
+    quit: MenuItem<Wry>,
+}
+
+impl TrayMenu {
+    /// Shows the menu items in `language`.
+    pub fn translate(&self, language: &Language) -> tauri::Result<()> {
+        self.show.set_text(language.text("tray.show"))?;
+        self.quit.set_text(language.text("tray.quit"))
+    }
+}
+
+/// Adds the tray icon. With this icon, the user can open the closed window again.
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
-    let show = MenuItem::with_id(app, "show", "Pencereyi aç", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Çık", true, None::<&str>)?;
+    let language = app.state::<AppState>().language();
+    let show = MenuItem::with_id(app, "show", language.text("tray.show"), true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", language.text("tray.quit"), true, None::<&str>)?;
     let mut tray = TrayIconBuilder::new()
         .tooltip("StackKey")
         .menu(&Menu::with_items(app, &[&show, &quit])?)
@@ -31,10 +48,11 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         tray = tray.icon(icon.clone());
     }
     tray.build(app)?;
+    app.manage(TrayMenu { show, quit });
     Ok(())
 }
 
-/// Brings the window to the front, from the tray or from a second launch.
+/// Shows the window in front of all other windows.
 pub fn show_window(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
@@ -44,6 +62,6 @@ pub fn show_window(app: &AppHandle) {
         .and_then(|()| window.show())
         .and_then(|()| window.set_focus());
     if let Err(error) = shown {
-        log::warn!("could not show the window: {error}");
+        log::warn!("cannot show the window: {error}");
     }
 }

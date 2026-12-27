@@ -1,34 +1,38 @@
 # Keyboard firmware
 
-**License: GPL-2.0-or-later** (see `LICENSE` in this folder), while the rest of the
-repository is GPL-3.0-or-later. These files are built from [QMK](https://github.com/qmk/qmk_firmware),
-run on the keyboard itself, and only talk to the app through ordinary key presses.
+**License: GPL-2.0-or-later** (refer to `LICENSE` in this directory). The other parts of
+the repository have the license GPL-3.0-or-later. These files come from
+[QMK](https://github.com/qmk/qmk_firmware) and operate on the keyboard. They send only
+usual key presses to the computer.
 
-`keymap.c` makes the keys send F16, F17 and F18 from left to right and keeps the
-slow colour cycle of the original lights.
+With `keymap.c`, the keys send F16, F17 and F18, from left to right. The lights slowly go
+through all colors, the same as with the factory firmware.
 
-| File in `prebuilt/` | Use |
+| File in `prebuilt/` | Function |
 | --- | --- |
-| `thekey_v2_stackkey.hex` | StackKey layout, V2 (acrylic case) |
-| `thekey_v1_stackkey.hex` | StackKey layout, V1 (metal case) |
-| `thekey_v?_fabrika.hex` | Back to plain Ctrl, C and V |
+| `thekey_v2_stackkey.hex` | StackKey layout for V2 (acrylic case) |
+| `thekey_v1_stackkey.hex` | StackKey layout for V1 (metal case) |
+| `thekey_v?_factory.hex` | Factory layout: Ctrl, C and V |
 
-The `fabrika` files are QMK's official default layout for these keyboards. They
-restore the original keys, but are not a copy of the firmware they shipped with.
+The `factory` files contain the default QMK layout for these keyboards. The keys then
+send Ctrl, C and V again. But these files are not a copy of the initial firmware.
 
-Only the V2 case has been modelled and measured. The V1 build is untested.
+There was no test of these files on a real keyboard.
 
-## Building
+## How to build the files
 
-The prebuilt files come from QMK commit `6edd6171afbf32db7149817868f47aadf6259ebe`.
-Copy `keymap.c` to `keyboards/drop/thekey/keymaps/stackkey/` in that checkout, then:
+The files in `prebuilt/` come from QMK commit `6edd6171afbf32db7149817868f47aadf6259ebe`.
 
-    make drop/thekey/v2:stackkey   # or v1
-    make drop/thekey/v2:default    # the "fabrika" file
+1. Get this version of QMK.
+2. Copy `keymap.c` to `keyboards/drop/thekey/keymaps/stackkey/`.
+3. Run these commands:
+
+        make drop/thekey/v2:stackkey   # or v1
+        make drop/thekey/v2:default    # the "factory" file
 
 ## LUFA
 
-QMK talks USB through [LUFA](https://github.com/qmk/lufa), so the prebuilt files contain it:
+QMK uses [LUFA](https://github.com/qmk/lufa) for USB. Thus the prebuilt files contain LUFA:
 
     Copyright (C) Dean Camera, 2021.
 

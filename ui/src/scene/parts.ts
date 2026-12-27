@@ -2,7 +2,7 @@ import type { BufferGeometry, Mesh } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import file from "../assets/parts.glb?url";
 
-/** Switch and keycap meshes, see `assets/README.md` for where they come from. */
+/** The meshes of the switch and the keycap. `assets/README.md` gives their source. */
 export type Parts = Record<"housing" | "base" | "stem" | "cap" | "face", BufferGeometry>;
 
 export async function loadParts(): Promise<Parts> {

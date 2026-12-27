@@ -1,9 +1,9 @@
-//! Core of stackkey: what a key can do, which tasks are acceptable, how they are
-//! stored and in which order they run.
+//! Core of StackKey. It defines the tasks, their rules, their storage and the
+//! sequence of their steps.
 //!
-//! Nothing here touches the keyboard, the screen or a window. The desktop app
-//! supplies those through the [`Executor`] trait, so the rules can be tested on
-//! any machine.
+//! This crate does not use the keyboard, the screen or a window. The desktop
+//! app supplies them through the [`Executor`] trait. Thus you can test the
+//! rules on all computers.
 
 mod chord;
 mod config;
@@ -13,6 +13,6 @@ mod task;
 
 pub use chord::{Chord, KeyName, Modifier};
 pub use config::{Config, PadKey};
-pub use runner::{Executor, StepError, run_task};
+pub use runner::{ActionError, Executor, StepError, run_task};
 pub use store::{LoadOutcome, Store, StoreError};
-pub use task::{Limits, MediaKey, Step, Task, ValidationError};
+pub use task::{Limits, MediaKey, Step, StepProblem, Task, ValidationError};

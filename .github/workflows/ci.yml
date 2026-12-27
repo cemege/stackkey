@@ -65,7 +65,7 @@ jobs:
       - name: Open the disk image and start the app (macOS)
         if: runner.os == 'macOS'
         run: |
-          # The image shows the license first, hence the "Y".
+          # The image shows the license first. "Y" accepts it.
           echo Y | PAGER=cat hdiutil attach -nobrowse -mountpoint /tmp/stackkey target/${{ matrix.target }}/release/bundle/${{ matrix.installer }} > /dev/null
           cp -R /tmp/stackkey/StackKey.app /Applications/
           hdiutil detach /tmp/stackkey
@@ -89,7 +89,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: curl -fsSL "https://github.com/EmbarkStudios/cargo-about/releases/download/0.9.3/$CARGO_ABOUT.tar.gz" | tar -xz -C "$RUNNER_TEMP" --strip-components=1
       - run: cargo fetch --locked
-      - name: Check that the licence list matches Cargo.lock
+      - name: Check that the license list agrees with Cargo.lock
         run: |
           "$RUNNER_TEMP/cargo-about" generate --frozen --fail about.hbs -o src-tauri/licenses/rust-packages.txt
           git diff --exit-code --stat

@@ -7,21 +7,21 @@ import { acrylic, DEPTH, HEIGHT, NOTCH, WIDTH } from "./acrylic";
 import { createCable } from "./cable";
 import type { Parts } from "./parts";
 
-/** Height of the keycap's foot above the case. */
+/** Distance from the case to the bottom of the keycap. */
 export const SWITCH = 0.31;
 
-/** One trip through all colours, timed from a video of the real pad. */
+/** Time for one cycle through all colors, in seconds. The real pad has this value. */
 const CYCLE = 43.2;
 
 export interface Body {
   group: Group;
-  /** The colour the lights have right now. */
+  /** The present color of the lights. */
   light: Color;
-  /** Moves the light colours on; `boost` is a short flash after a press. */
+  /** Calculates the light color. `boost` makes the light brighter after a press. */
   glow(time: number, boost: number): void;
 }
 
-/** A plate with rounded corners, lying flat with its top at y = 0. */
+/** Makes a horizontal plate with round corners. Its top is at y = 0. */
 function plate(width: number, depth: number, height: number, corner: number): BufferGeometry {
   const bevel = 0.018;
   const x = width / 2 - bevel;
@@ -39,7 +39,7 @@ function plate(width: number, depth: number, height: number, corner: number): Bu
     .translate(0, bevel - height, 0);
 }
 
-/** Clear plastic: hardly there, except where it catches a light. */
+/** Clear plastic. Only its reflections and its edges are easy to see. */
 function clear(light: Color): MeshPhysicalMaterial {
   const material = new MeshPhysicalMaterial({
     color: "#dfe9ec",
@@ -60,11 +60,11 @@ function clear(light: Color): MeshPhysicalMaterial {
       .replace(
         "#include <opaque_fragment>",
         `float facing = min(abs(dot(normal, normalize(vViewPosition))), 1.0);
-        // Light runs up the plastic and leaves at its edges.
+        // The light moves up in the plastic and goes out at the edges.
         outgoingLight += ledColor * (0.25 + 1.1 * pow(1.0 - facing, 2.0)) * exp(-3.5 * max(up, 0.0));
         diffuseColor.a = clamp(0.05 + 0.5 * pow(1.0 - facing, 2.5)
           + dot(totalSpecular, vec3(0.6)) + 0.4 * max(ledColor.r, max(ledColor.g, ledColor.b)) * exp(-5.0 * max(up, 0.0)), 0.0, 1.0);
-        // Seen edge-on a highlight has no upper bound, and one such pixel blooms.
+        // Limit the reflections. One very bright pixel causes a large glow.
         outgoingLight = min(outgoingLight, vec3(2.0));
         #include <opaque_fragment>`,
       );
@@ -72,7 +72,7 @@ function clear(light: Color): MeshPhysicalMaterial {
   return material;
 }
 
-/** Everything but the keycaps. The top of the case is at y = 0. */
+/** Makes all parts other than the keycaps. The top of the case is at y = 0. */
 export function createBody(parts: Parts): Body {
   const group = new Group();
   const add = (geometry: BufferGeometry, material: Material, x: number, y: number, z: number) => {
@@ -86,7 +86,7 @@ export function createBody(parts: Parts): Body {
   const light = new Color();
   const case_ = acrylic(light);
   add(plate(WIDTH, DEPTH, HEIGHT - 0.03, 0.1), case_, 0, 0, 0);
-  // The lid is a separate, slightly smaller part screwed on from below.
+  // The bottom cover is a different part and is a little smaller. It has screws.
   add(plate(WIDTH - 0.14, DEPTH - 0.14, 0.06, 0.06).translate(0, 0.06 - HEIGHT, 0), case_, 0, 0, 0);
 
   const steel = new MeshStandardMaterial({ color: "#aeb4b8", metalness: 1, roughness: 0.3 });
@@ -105,10 +105,10 @@ export function createBody(parts: Parts): Body {
       add(new CylinderGeometry(0.15, 0.16, 0.035, 36), foot, x * (WIDTH / 2 - 0.44), under, z * (DEPTH / 2 - 0.45));
     }
   }
-  // Pinhole in front of the reset button.
+  // Small hole for the reset button.
   add(new CircleGeometry(0.042, 24), black, -0.45, under - 0.002, 0.18).rotation.x = Math.PI / 2;
 
-  // USB-C sits in an opening in the back wall, behind the V key.
+  // The USB-C port is in an opening in the back wall, behind the V key.
   const back = -DEPTH / 2;
   const port = -0.5;
   const opening = HEIGHT - 0.07 + NOTCH.top;
@@ -123,11 +123,11 @@ export function createBody(parts: Parts): Body {
   group.add(cable);
 
   const housing = clear(light);
-  const stem = new MeshPhysicalMaterial({ color: "#121316", roughness: 0.3, clearcoat: 0.4 });
+  const stem = new MeshPhysicalMaterial({ color: "#121316", roughness: 0.3 });
   for (const x of [-1, 0, 1]) {
     add(parts.base, housing, x, 0, 0);
     add(parts.housing, housing, x, 0, 0);
-    // The part of the stem that slides inside the clear housing.
+    // The part of the stem that is in the clear housing.
     add(new RoundedBoxGeometry(0.38, 0.27, 0.3, 2, 0.02), stem, x, 0.2, 0);
   }
 

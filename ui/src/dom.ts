@@ -3,7 +3,7 @@ type Props<K extends keyof HTMLElementTagNameMap> = Partial<
   Omit<HTMLElementTagNameMap[K], "style" | "children">
 > & { aria?: Record<string, string> };
 
-/** Creates an element. Strings become text nodes, never markup. */
+/** Makes an element. A string becomes a text node, not HTML. */
 export function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   props: Props<K> = {},

@@ -1,42 +1,42 @@
 # Rust guidelines
 
-The parts of the official documentation that shape this project.
+These are the rules from the official documentation that this project obeys.
 
 ## Errors
 
-- A function that can fail returns `Result`; `panic!` is for programmer mistakes.
+- A function that can fail returns `Result`. Use `panic!` only for an error in the code.
   [Book 9.3](https://doc.rust-lang.org/book/ch09-03-to-panic-or-not-to-panic.html)
-- `unwrap`, `expect` and `panic!` are lint warnings outside tests.
-- Error types are meaningful and implement `std::error::Error`.
+- `unwrap`, `expect` and `panic!` cause a lint warning, but not in tests.
+- An error type tells what went wrong. It implements `std::error::Error`.
   [C-GOOD-ERR](https://rust-lang.github.io/api-guidelines/interoperability.html#c-good-err)
-- Public functions that return errors have an `# Errors` section.
+- The documentation of a public function that returns errors has an `# Errors` section.
   [C-FAILURE](https://rust-lang.github.io/api-guidelines/documentation.html#c-failure)
 
 ## Types and validation
 
-- Functions validate their input. [C-VALIDATE](https://rust-lang.github.io/api-guidelines/dependability.html#c-validate)
-- Meaning is carried by types such as `PadKey`, `KeyName` and `Step`, not by `bool` or strings.
+- A function validates its input. [C-VALIDATE](https://rust-lang.github.io/api-guidelines/dependability.html#c-validate)
+- Use types with a meaning, such as `PadKey`, `KeyName` and `Step`. Do not use `bool` or strings.
   [C-CUSTOM-TYPE](https://rust-lang.github.io/api-guidelines/type-safety.html#c-custom-type)
-- Fields are private where a rule has to hold; changes go through a validating method such as `Config::set_task`.
+- Make a field private if it must obey a rule. Change it through a method that validates, such as `Config::set_task`.
   [C-STRUCT-PRIVATE](https://rust-lang.github.io/api-guidelines/future-proofing.html#c-struct-private)
-- Public types implement `Debug`. [C-DEBUG](https://rust-lang.github.io/api-guidelines/debuggability.html#c-debug)
+- A public type implements `Debug`. [C-DEBUG](https://rust-lang.github.io/api-guidelines/debuggability.html#c-debug)
 
 ## Starting programs
 
 Source: [std::process](https://doc.rust-lang.org/std/process/index.html)
 
-- No shell. The program and each argument are passed to `Command` separately.
-- `Command` never gets a `.bat` or `.cmd`: Windows hands those to `cmd.exe`, whose
-  arguments cannot always be escaped safely.
-- Child processes are waited for, or they stay behind as zombies on macOS and Linux.
+- Do not use a shell. Give the program and each argument to `Command` separately.
+- Do not give a `.bat` or `.cmd` file to `Command`. Windows runs these files with `cmd.exe`,
+  and it is not always possible to escape their arguments safely.
+- Wait for each child process. If you do not, it stays as a zombie on macOS and Linux.
 
 ## Security
 
-- `unsafe` is forbidden in our crates.
-- Only `http` and `https` addresses are opened.
-- The window can call only what `capabilities/main.json` grants.
+- Do not use `unsafe` in our crates.
+- Open only `http` and `https` addresses.
+- The window can call only the commands that `capabilities/main.json` permits.
   [Tauri capabilities](https://v2.tauri.app/security/capabilities/)
-- No remote content is loaded; the CSP blocks it. [Tauri CSP](https://v2.tauri.app/security/csp/)
+- Do not load remote content. The CSP blocks it. [Tauri CSP](https://v2.tauri.app/security/csp/)
 
 ## Further reading
 

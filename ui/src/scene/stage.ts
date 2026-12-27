@@ -6,6 +6,7 @@ import {
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { PAD_KEYS, type PadKey } from "../types";
 import { createBody, SWITCH, type Body } from "./body";
@@ -15,13 +16,35 @@ import { createSpace } from "./space";
 import { Spring } from "./spring";
 import { createStudio } from "./studio";
 
-/** 3.6 mm of key travel. */
+/** Key travel: 3.6 mm. */
 const TRAVEL = 0.19;
 const X_AXIS = new Vector3(1, 0, 0);
 const Y_AXIS = new Vector3(0, 1, 0);
 const FRONT = new Quaternion()
   .setFromAxisAngle(X_AXIS, 0.72)
   .multiply(new Quaternion().setFromAxisAngle(Y_AXIS, -0.42));
+
+/**
+ * Limits the brightness of each pixel before the glow effect. The glow effect
+ * would spread one extreme or invalid pixel across the full picture.
+ */
+const LIMIT = {
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: /* glsl */ `
+    varying vec2 at;
+    void main() {
+      at = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    varying vec2 at;
+    void main() {
+      vec4 color = texture2D(tDiffuse, at);
+      bool invalid = any(isnan(color)) || any(isinf(color));
+      gl_FragColor = invalid ? vec4(vec3(0.5), 1.0) : min(color, vec4(4.0));
+    }`,
+};
 
 export type Mood = "done" | "failed" | "saved";
 const MOODS: Record<Mood, string> = { done: "#7fd6a4", failed: "#ff5a4a", saved: "#f48024" };
@@ -39,7 +62,7 @@ interface Handlers {
   press(key: PadKey, down: boolean): void;
 }
 
-/** The pad floating in space. Drag to spin it, click a key to edit it. */
+/** Shows the pad in space. A drag turns the pad. A click on a key selects it. */
 export class Stage {
   readonly #renderer: WebGLRenderer;
   readonly #composer: EffectComposer;
@@ -111,6 +134,7 @@ export class Stage {
     const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 });
     this.#composer = new EffectComposer(this.#renderer, target);
     this.#composer.addPass(new RenderPass(this.#scene, this.#camera));
+    this.#composer.addPass(new ShaderPass(LIMIT));
     this.#composer.addPass(new UnrealBloomPass(new Vector2(1, 1), 0.2, 0.7, 0.95));
     this.#composer.addPass(new OutputPass());
 
@@ -119,7 +143,7 @@ export class Stage {
     this.#renderer.setAnimationLoop((now) => this.#frame(now));
   }
 
-  /** Raises the chosen key and makes room for the panel on the right. */
+  /** Lifts the selected key and moves the pad away from the panel. */
   select(key: PadKey | null): void {
     for (const name of PAD_KEYS) this.#keys[name].lift.target = name === key ? 0.16 : 0;
     this.#zoom.target = key ? 1.12 : 1;
@@ -128,7 +152,7 @@ export class Stage {
     if (key) this.faceFront();
   }
 
-  /** Turns the pad back to its starting pose. */
+  /** Turns the pad to its initial position. */
   faceFront(): void {
     this.#spin.set(0, 0);
     this.#home = FRONT;
@@ -141,12 +165,12 @@ export class Stage {
     if (!down) return;
     this.#flash = 1;
     if (this.#calm.matches) return;
-    // Nothing holds the pad in space, so every press pushes it a little.
+    // Nothing holds the pad in space. Thus each press moves it a small distance.
     this.#kick.velocity -= 1.5;
     this.#tip.velocity += (PAD_KEYS.indexOf(key) - 1) * -1.1;
   }
 
-  /** Lights a key up in the colour of what just happened to it. */
+  /** Shows a result as a light in the key. Each result has its color. */
   react(key: PadKey, mood: Mood): void {
     const state = this.#keys[key];
     state.mood.set(MOODS[mood]);
@@ -216,7 +240,7 @@ export class Stage {
     const pointer = new Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
     const ray = new Raycaster();
     ray.setFromCamera(pointer, this.#camera);
-    // The case is included so that keys hidden behind it cannot be clicked.
+    // Include the case. If not, the user can click a key that is behind it.
     const hit = ray.intersectObject(this.#pad, true)[0];
     return (hit?.object.userData.key as PadKey | undefined) ?? this.#parentKey(hit?.object.parent);
   }
@@ -239,12 +263,12 @@ export class Stage {
     this.#layout();
   }
 
-  /** Centres the pad in whatever part of the window the panel leaves free. */
+  /** Moves the pad to the center of the area that the panel does not use. */
   #layout(): void {
     this.#shift.target = this.#panel * Math.min(0.5, 400 / innerWidth);
   }
 
-  /** Halves the resolution once if the graphics chip keeps missing 40 frames a second. */
+  /** Decreases the resolution one time if there are less than 40 frames in a second. */
   #easeOff(elapsed: number): void {
     if (this.#renderer.getPixelRatio() <= 1) return;
     this.#slow = elapsed > 25 ? this.#slow + 1 : Math.max(0, this.#slow - 1);
@@ -254,7 +278,7 @@ export class Stage {
   }
 
   #frame(now: number): void {
-    // After a pause (window hidden, laptop asleep) do not try to catch up.
+    // After a pause, for example a hidden window, do not make up for the lost time.
     const elapsed = now - this.#last;
     const dt = Math.min(0.05, elapsed / 1000);
     this.#last = now;

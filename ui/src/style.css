@@ -55,9 +55,10 @@ kbd {
 }
 
 .bar { position: absolute; inset: 0 0 auto; padding: 18px 22px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; transition: right 0.35s ease; }
-.bar > div { display: flex; gap: 8px; pointer-events: auto; }
+.bar > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; pointer-events: auto; }
 .editing .bar { right: 380px; }
-.chip { padding: 6px 13px; border-radius: 99px; background: rgb(17 27 38 / 0.8); font-size: 14px; }
+.chip { white-space: nowrap; padding: 6px 13px; border-radius: 99px; background: rgb(17 27 38 / 0.8); font-size: 14px; }
+select.chip { width: auto; padding-right: 9px; }
 .chip:last-child::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; background: var(--accent); }
 .chip.ready::before { background: var(--good); }
 

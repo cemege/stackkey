@@ -1,14 +1,14 @@
 import { MeshPhysicalMaterial, Vector3, type Color } from "three";
 
-// Proportions measured from photos of a real V2. One unit is one key pitch.
+// These sizes come from photos of a V2. One unit is the distance between two keys.
 export const WIDTH = 3.62;
 export const DEPTH = 1.8;
 export const HEIGHT = 0.72;
 
-/** Opening for the USB plug in the back wall: centre x, half width, top. */
+/** Opening for the USB plug in the back wall: center x, half of the width, top. */
 export const NOTCH = { x: 1.1, half: 0.29, top: -0.33 };
 
-/** One light in front of each switch and one at either end. */
+/** The lights: one in front of each switch and one at each end. */
 const LEDS = [
   new Vector3(-1, -0.2, 0.27),
   new Vector3(0, -0.2, 0.27),
@@ -18,9 +18,10 @@ const LEDS = [
 ];
 
 /**
- * Walks from the surface into the case. The walls are solid, milky acrylic, the
- * middle is hollow and holds the board and the undersides of the switches.
- * What lies deeper is drawn softer, as it looks through a frosted surface.
+ * Follows a ray from the surface into the case and adds the light on its path.
+ * The walls are white acrylic. The circuit board and the switches are in the
+ * empty space between the walls. Deep parts are less sharp than parts near the
+ * surface, because the surface is frosted.
  */
 const MARCH = /* glsl */ `
   varying vec3 inside;
@@ -46,7 +47,7 @@ const MARCH = /* glsl */ `
     vec3 far = (sign(ray) * HALF - p) / (ray + vec3(1e-5));
     float path = clamp(min(far.x, min(far.y, far.z)), 0.0, 3.0);
     float stride = path / float(STEPS);
-    // A little noise hides the steps and passes for the grain of the surface.
+    // Noise hides the steps. It also looks like the grain of the surface.
     float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
 
     vec3 seen = vec3(0.0);
@@ -64,7 +65,7 @@ const MARCH = /* glsl */ `
       float nearest = at.x - clamp(floor(at.x + 0.5), -1.0, 1.0);
       float body = solid(box(vec3(nearest, at.y + 0.2, at.z), vec3(0.33, 0.16, 0.33)), soft);
 
-      // Daylight that got in fades with depth and collects along the edges.
+      // Daylight decreases with the depth. It is brightest at the edges.
       vec3 rim = HALF - abs(q);
       float edge = exp(-16.0 * (rim.x + rim.y + rim.z - max(rim.x, max(rim.y, rim.z))));
       float day = 0.03 + 0.07 * exp(-6.0 * min(rim.x, min(rim.y, rim.z))) + 0.3 * edge;
@@ -102,7 +103,7 @@ export function acrylic(light: Color): MeshPhysicalMaterial {
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
-        // The meshes that use this are only moved within the case, never turned.
+        // This is correct only for meshes that do not turn in the case.
         inside = position;
         outward = normal;
         eye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;`,

@@ -4,44 +4,61 @@ use thiserror::Error;
 
 use crate::{Chord, MediaKey, Step, Task, ValidationError, task::web_address};
 
-/// The things a task needs from the operating system.
+/// Why the operating system could not do an action.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum ActionError {
+    /// macOS did not give the app permission to press keys.
+    #[error("no permission to press keys")]
+    NoPermission,
+    /// The file or folder does not exist.
+    #[error("{0} does not exist")]
+    NotFound(String),
+    /// The app closes while the task runs.
+    #[error("the app closes")]
+    Closing,
+    /// The operating system gave its own message.
+    #[error("{0}")]
+    System(String),
+}
+
+/// The actions that a task gets from the operating system.
 pub trait Executor {
     /// Presses and releases a shortcut.
     ///
     /// # Errors
     ///
-    /// Returns a message for the user if the keys could not be sent.
-    fn shortcut(&mut self, chord: &Chord) -> Result<(), String>;
-    /// Types text into the focused window.
+    /// Returns an error if the system does not accept the keys.
+    fn shortcut(&mut self, chord: &Chord) -> Result<(), ActionError>;
+    /// Types text into the active window.
     ///
     /// # Errors
     ///
-    /// Returns a message for the user if the text could not be sent.
-    fn type_text(&mut self, text: &str) -> Result<(), String>;
+    /// Returns an error if the system does not accept the text.
+    fn type_text(&mut self, text: &str) -> Result<(), ActionError>;
     /// Presses a media key.
     ///
     /// # Errors
     ///
-    /// Returns a message for the user if the key could not be sent.
-    fn media(&mut self, key: MediaKey) -> Result<(), String>;
+    /// Returns an error if the system does not accept the key.
+    fn media(&mut self, key: MediaKey) -> Result<(), ActionError>;
     /// Opens a web page.
     ///
     /// # Errors
     ///
-    /// Returns a message for the user if no browser could be started.
-    fn open_url(&mut self, url: &str) -> Result<(), String>;
-    /// Opens an app, file or folder.
+    /// Returns an error if the browser does not start.
+    fn open_url(&mut self, url: &str) -> Result<(), ActionError>;
+    /// Opens an app, a file or a folder.
     ///
     /// # Errors
     ///
-    /// Returns a message for the user if the item could not be opened.
-    fn open_path(&mut self, path: &Path) -> Result<(), String>;
-    /// Starts a program without waiting for it to finish.
+    /// Returns an error if the item does not open.
+    fn open_path(&mut self, path: &Path) -> Result<(), ActionError>;
+    /// Starts a program. Does not wait for its end.
     ///
     /// # Errors
     ///
-    /// Returns a message for the user if the program could not be started.
-    fn run_program(&mut self, program: &Path, args: &[String]) -> Result<(), String>;
+    /// Returns an error if the program does not start.
+    fn run_program(&mut self, program: &Path, args: &[String]) -> Result<(), ActionError>;
     /// Waits before the next step.
     fn wait(&mut self, duration: Duration);
 }
@@ -49,26 +66,27 @@ pub trait Executor {
 /// Why a task stopped.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum StepError {
-    /// The task breaks a rule, so nothing was run.
+    /// The task does not obey a rule. No step ran.
     #[error(transparent)]
     Invalid(#[from] ValidationError),
-    /// A step failed. The steps after it were not run.
-    #[error("{number}. adım çalışmadı: {message}")]
+    /// A step failed. The subsequent steps did not run.
+    #[error("step {number} failed: {error}")]
     Failed {
-        /// Position of the step, counted from one.
+        /// Position of the step. The first step is 1.
         number: usize,
-        /// What went wrong.
-        message: String,
+        /// The cause of the failure.
+        error: ActionError,
     },
 }
 
-/// Runs the steps of `task` in order and stops at the first failure.
+/// Runs the steps of `task` in sequence. Stops at the first failure.
 ///
-/// The task is validated again here, so no caller can skip the rules.
+/// This function always validates the task first. Thus no caller can go around
+/// the rules.
 ///
 /// # Errors
 ///
-/// Returns an error if the task is not acceptable or a step fails.
+/// Returns an error if the task does not obey a rule or a step fails.
 pub fn run_task(task: &Task, executor: &mut impl Executor) -> Result<(), StepError> {
     task.validate()?;
     for (index, step) in task.steps.iter().enumerate() {
@@ -76,9 +94,16 @@ pub fn run_task(task: &Task, executor: &mut impl Executor) -> Result<(), StepErr
             Step::Shortcut { chord } => executor.shortcut(chord),
             Step::TypeText { text } => executor.type_text(text),
             Step::Media { key } => executor.media(*key),
-            Step::OpenUrl { url } => web_address(url)
-                .map_err(str::to_owned)
-                .and_then(|url| executor.open_url(url.as_str())),
+            Step::OpenUrl { url } => match web_address(url) {
+                Ok(url) => executor.open_url(url.as_str()),
+                Err(problem) => {
+                    return Err(ValidationError::Step {
+                        number: index + 1,
+                        problem,
+                    }
+                    .into());
+                }
+            },
             Step::OpenPath { path } => executor.open_path(Path::new(path)),
             Step::RunProgram { program, args } => executor.run_program(Path::new(program), args),
             Step::Wait { ms } => {
@@ -86,9 +111,9 @@ pub fn run_task(task: &Task, executor: &mut impl Executor) -> Result<(), StepErr
                 Ok(())
             }
         };
-        result.map_err(|message| StepError::Failed {
+        result.map_err(|error| StepError::Failed {
             number: index + 1,
-            message,
+            error,
         })?;
     }
     Ok(())
@@ -106,32 +131,32 @@ mod tests {
 
     impl Recorder {
         #[expect(clippy::unnecessary_wraps, reason = "matches the trait's return type")]
-        fn note(&mut self, entry: String) -> Result<(), String> {
+        fn note(&mut self, entry: String) -> Result<(), ActionError> {
             self.log.push(entry);
             Ok(())
         }
     }
 
     impl Executor for Recorder {
-        fn shortcut(&mut self, chord: &Chord) -> Result<(), String> {
+        fn shortcut(&mut self, chord: &Chord) -> Result<(), ActionError> {
             self.note(format!("keys {:?}", chord.key))
         }
-        fn type_text(&mut self, text: &str) -> Result<(), String> {
+        fn type_text(&mut self, text: &str) -> Result<(), ActionError> {
             self.note(format!("text {text}"))
         }
-        fn media(&mut self, key: MediaKey) -> Result<(), String> {
+        fn media(&mut self, key: MediaKey) -> Result<(), ActionError> {
             self.note(format!("media {key:?}"))
         }
-        fn open_url(&mut self, url: &str) -> Result<(), String> {
+        fn open_url(&mut self, url: &str) -> Result<(), ActionError> {
             if self.fail_on_url {
-                return Err("tarayıcı yok".into());
+                return Err(ActionError::System("no browser".into()));
             }
             self.note(format!("url {url}"))
         }
-        fn open_path(&mut self, path: &Path) -> Result<(), String> {
+        fn open_path(&mut self, path: &Path) -> Result<(), ActionError> {
             self.note(format!("path {}", path.display()))
         }
-        fn run_program(&mut self, program: &Path, args: &[String]) -> Result<(), String> {
+        fn run_program(&mut self, program: &Path, args: &[String]) -> Result<(), ActionError> {
             self.note(format!("run {} {args:?}", program.display()))
         }
         fn wait(&mut self, duration: Duration) {
@@ -141,7 +166,7 @@ mod tests {
 
     fn task(steps: Vec<Step>) -> Task {
         Task {
-            name: "Deneme".into(),
+            name: "Test".into(),
             steps,
         }
     }
@@ -186,16 +211,16 @@ mod tests {
             fail_on_url: true,
             ..Recorder::default()
         };
-        let task = task(vec![text("önce"), url("https://a.b"), text("sonra")]);
+        let task = task(vec![text("before"), url("https://a.b"), text("after")]);
         let error = run_task(&task, &mut recorder).unwrap_err();
-        assert_eq!(error.to_string(), "2. adım çalışmadı: tarayıcı yok");
-        assert_eq!(recorder.log, ["text önce"]);
+        assert_eq!(error.to_string(), "step 2 failed: no browser");
+        assert_eq!(recorder.log, ["text before"]);
     }
 
     #[test]
     fn nothing_runs_when_any_step_is_invalid() {
         let mut recorder = Recorder::default();
-        let task = task(vec![text("önce"), url("file:///x")]);
+        let task = task(vec![text("before"), url("file:///x")]);
         assert!(matches!(
             run_task(&task, &mut recorder),
             Err(StepError::Invalid(_))

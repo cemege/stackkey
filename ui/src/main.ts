@@ -2,6 +2,7 @@ import { api } from "./api";
 import { h } from "./dom";
 import { Editor } from "./editor";
 import { openGuide } from "./guide";
+import { LANGUAGES, setLanguage, t } from "./language";
 import { LEGEND_FONT } from "./scene/keycap";
 import { loadParts } from "./scene/parts";
 import { Stage } from "./scene/stage";
@@ -11,13 +12,15 @@ import { PAD_KEYS, type PadKey } from "./types";
 const CAPTIONS: Record<PadKey, string> = { logo: "SO", c: "C", v: "V" };
 
 async function start(): Promise<void> {
-  // The legends are painted with this font, so it has to be there first.
+  // The keycap legends use this font. Thus load the font first.
   const [state, parts] = await Promise.all([
     api.state(),
     loadParts(),
     document.fonts.load(LEGEND_FONT, "CV"),
   ]);
+  setLanguage(state.config.language);
   const ui = document.querySelector<HTMLElement>("#ui")!;
+  const canvas = document.querySelector<HTMLCanvasElement>("#stage")!;
   const sound = new SwitchSound();
 
   const press = (key: PadKey, down: boolean) => {
@@ -32,7 +35,7 @@ async function start(): Promise<void> {
     refresh();
   };
 
-  const stage = new Stage(document.querySelector<HTMLCanvasElement>("#stage")!, parts, { select, press });
+  const stage = new Stage(canvas, parts, { select, press });
   const editor = new Editor(state.macos, {
     save: async (key, task) => {
       await api.save(key, task);
@@ -58,11 +61,9 @@ async function start(): Promise<void> {
   const showStatus = () => {
     const ready = working || state.device === "v1" || state.device === "v2";
     status.classList.toggle("ready", ready);
-    status.textContent = ready
-      ? "Klavye bağlı"
-      : state.device === "factory"
-        ? "Klavye bağlı, kurulum gerekiyor"
-        : "Klavye bulunamadı";
+    status.textContent = t(
+      ready ? "status.ready" : state.device === "factory" ? "status.setup" : "status.missing",
+    );
   };
   status.onclick = async () => {
     Object.assign(state, await api.state());
@@ -76,22 +77,49 @@ async function start(): Promise<void> {
   };
 
   const mute = h("button", { type: "button", className: "chip" });
-  const showSound = () => (mute.textContent = sound.enabled ? "Ses açık" : "Ses kapalı");
+  const showSound = () => (mute.textContent = t(sound.enabled ? "sound.on" : "sound.off"));
   mute.onclick = () => {
     sound.toggle();
     showSound();
   };
-  const reset = h("button", { type: "button", className: "chip" }, "Düzelt");
-  reset.title = "Klavyeyi ilk duruşuna döndür";
+  const reset = h("button", { type: "button", className: "chip" });
   reset.onclick = () => stage.faceFront();
 
   const dock = {} as Record<PadKey, HTMLButtonElement>;
-  const dockBar = h("nav", { className: "dock", aria: { label: "Tuşlar" } });
+  const dockBar = h("nav", { className: "dock" });
   for (const key of PAD_KEYS) {
     dock[key] = h("button", { type: "button" });
     dock[key].onclick = () => select(editor.key === key ? null : key);
     dockBar.append(dock[key]);
   }
+  const language = h("select", { className: "chip" });
+  language.append(...LANGUAGES.map(({ tag, name }) => h("option", { value: tag }, name)));
+  language.onchange = () => {
+    const tag = language.value;
+    api.setLanguage(tag).then(
+      () => {
+        state.config.language = tag;
+        translate();
+      },
+      (error: unknown) => {
+        language.value = state.config.language;
+        complain(String(error));
+      },
+    );
+  };
+
+  /** Sets all texts that are always in the window. */
+  const translate = () => {
+    language.value = setLanguage(state.config.language);
+    language.setAttribute("aria-label", t("language.label"));
+    canvas.setAttribute("aria-label", t("stage.label"));
+    dockBar.setAttribute("aria-label", t("dock.label"));
+    reset.textContent = t("view.reset");
+    reset.title = t("view.resetHint");
+    showStatus();
+    showSound();
+    editor.translate();
+  };
   const refresh = () => {
     for (const key of PAD_KEYS) {
       dock[key].replaceChildren(h("kbd", {}, CAPTIONS[key]), h("span", {}, state.config[key].name));
@@ -111,7 +139,7 @@ async function start(): Promise<void> {
   };
 
   ui.append(
-    h("header", { className: "bar" }, h("h1", {}, "StackKey"), h("div", {}, reset, mute, status)),
+    h("header", { className: "bar" }, h("h1", {}, "StackKey"), h("div", {}, reset, mute, language, status)),
     dockBar,
     editor.element,
     toast,
@@ -119,8 +147,7 @@ async function start(): Promise<void> {
   addEventListener("keydown", (e) => {
     if (e.key === "Escape" && editor.key && !document.querySelector("dialog")) select(null);
   });
-  showStatus();
-  showSound();
+  translate();
   refresh();
   if (state.notices.length > 0) complain(state.notices.join("\n"));
 
@@ -139,5 +166,5 @@ async function start(): Promise<void> {
 }
 
 start().catch((error: unknown) => {
-  document.querySelector("#ui")!.append(h("p", { className: "toast open", role: "alert" }, `StackKey açılamadı: ${String(error)}`));
+  document.querySelector("#ui")!.append(h("p", { className: "toast open", role: "alert" }, t("error.start", { error: String(error) })));
 });

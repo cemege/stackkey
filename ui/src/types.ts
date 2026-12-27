@@ -1,4 +1,4 @@
-// Mirrors the serde types in crates/stackkey-core.
+// The same types as in crates/stackkey-core.
 
 export const PAD_KEYS = ["logo", "c", "v"] as const;
 export type PadKey = (typeof PAD_KEYS)[number];
@@ -31,8 +31,8 @@ export interface Task {
   steps: Step[];
 }
 
-export type Config = { version: number } & Record<PadKey, Task>;
-/** "factory" still sends plain Ctrl, C and V and needs the one-time setup. */
+export type Config = { version: number; language: string } & Record<PadKey, Task>;
+/** A "factory" keyboard sends Ctrl, C and V. Its setup is necessary. */
 export type Device = "v1" | "v2" | "factory";
 
 export interface Snapshot {

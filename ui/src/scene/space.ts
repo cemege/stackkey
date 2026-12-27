@@ -4,7 +4,7 @@ import {
   SphereGeometry, SRGBColorSpace,
 } from "three";
 
-/** Small repeatable random source, so the sky looks the same on every start. */
+/** Makes the same random numbers at each start. Thus the sky does not change. */
 function random(seed: number): () => number {
   let s = seed;
   return () => {
@@ -13,7 +13,7 @@ function random(seed: number): () => number {
   };
 }
 
-/** Smooth noise that wraps in x, so the sky has no seam. */
+/** Makes smooth noise that repeats in x. Thus there is no line in the sky. */
 function noise(rand: () => number): (x: number, y: number, period: number) => number {
   const table = Float32Array.from({ length: 65536 }, rand);
   const at = (x: number, y: number) => table[((y & 255) << 8) | (x & 255)]!;

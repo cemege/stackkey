@@ -6,20 +6,20 @@ use url::Url;
 
 use crate::Chord;
 
-/// Upper bounds that keep a task small enough to understand and to stop.
+/// The maximum sizes of a task.
 #[derive(Debug, Clone, Copy)]
 pub struct Limits;
 
 impl Limits {
-    /// Most steps one task may hold.
+    /// Maximum number of steps in a task.
     pub const STEPS: usize = 20;
-    /// Longest task name, in characters.
+    /// Maximum length of a task name, in characters.
     pub const NAME: usize = 40;
-    /// Longest text a single step may type, in characters.
+    /// Maximum length of the text in one step, in characters.
     pub const TEXT: usize = 5_000;
-    /// Longest pause, in milliseconds.
+    /// Maximum length of a wait, in milliseconds.
     pub const WAIT_MS: u32 = 60_000;
-    /// Most arguments passed to a program.
+    /// Maximum number of arguments for a program.
     pub const ARGS: usize = 32;
 }
 
@@ -41,88 +41,129 @@ pub enum MediaKey {
     VolumeDown,
 }
 
-/// One thing a task does.
+/// One action of a task.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Step {
-    /// Presses a keyboard shortcut.
+    /// Press a keyboard shortcut.
     Shortcut {
         /// The shortcut to press.
         chord: Chord,
     },
-    /// Types text into the focused window.
+    /// Type text into the active window.
     TypeText {
         /// The text to type.
         text: String,
     },
-    /// Opens a web page in the default browser.
+    /// Open a web page in the default browser.
     OpenUrl {
         /// An `http` or `https` address.
         url: String,
     },
-    /// Opens an app, file or folder the way a double click would.
+    /// Open an app, a file or a folder. The result is the same as a double click.
     OpenPath {
         /// Absolute path of the item.
         path: String,
     },
-    /// Starts a program directly, without a shell.
+    /// Start a program without a shell.
     RunProgram {
         /// Absolute path of the executable.
         program: String,
-        /// Arguments, passed on one by one and never interpreted.
+        /// The arguments. The program gets each one without changes.
         #[serde(default)]
         args: Vec<String>,
     },
-    /// Presses a media key.
+    /// Press a media key.
     Media {
         /// The key to press.
         key: MediaKey,
     },
-    /// Pauses before the next step.
+    /// Wait before the next step.
     Wait {
-        /// Length of the pause in milliseconds.
+        /// Length of the wait, in milliseconds.
         ms: u32,
     },
 }
 
-/// What happens when one key of the pad is pressed.
+/// The work that StackKey does when you press one key of the pad.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Task {
-    /// Short name shown on the key.
+    /// Short name that the window shows for the key.
     pub name: String,
-    /// Steps, run from first to last.
+    /// The steps, in sequence.
     pub steps: Vec<Step>,
 }
 
-/// Why a [`Task`] was refused. The messages are shown to the user.
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
+/// Why a [`Task`] is not permitted.
+///
+/// The English messages are for logs. The app shows a translated text for each
+/// variant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ValidationError {
     /// The task has no name.
-    #[error("Göreve bir ad ver.")]
+    #[error("the task has no name")]
     EmptyName,
-    /// The task name is too long.
-    #[error("Görev adı en fazla {} karakter olabilir.", Limits::NAME)]
+    /// The task name is longer than [`Limits::NAME`].
+    #[error("the task name is too long")]
     LongName,
-    /// The task has too many steps.
-    #[error("Bir görevde en fazla {} adım olabilir.", Limits::STEPS)]
+    /// The task has more steps than [`Limits::STEPS`].
+    #[error("the task has too many steps")]
     TooManySteps,
-    /// One of the steps is not acceptable.
-    #[error("{number}. adım: {reason}")]
+    /// One of the steps is not permitted.
+    #[error("step {number}: {problem}")]
     Step {
-        /// Position of the step, counted from one.
+        /// Position of the step. The first step is 1.
         number: usize,
-        /// What is wrong with it.
-        reason: &'static str,
+        /// The rule that the step does not obey.
+        problem: StepProblem,
     },
 }
 
+/// Why a [`Step`] is not permitted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum StepProblem {
+    /// There is no text to type.
+    #[error("the text is empty")]
+    EmptyText,
+    /// The text is longer than [`Limits::TEXT`].
+    #[error("the text is too long")]
+    LongText,
+    /// The text contains a control character other than a line break or a tab.
+    #[error("the text contains a control character")]
+    ControlCharacter,
+    /// The text is not a web address.
+    #[error("the address is not correct")]
+    BadAddress,
+    /// The address does not use `http` or `https`.
+    #[error("the address does not use http or https")]
+    AddressScheme,
+    /// The path contains a null character.
+    #[error("the path contains a null character")]
+    BadPath,
+    /// The path is empty or relative.
+    #[error("the path is not absolute")]
+    NoPath,
+    /// The program is a batch file.
+    #[error("the program is a batch file")]
+    BatchFile,
+    /// The program has more arguments than [`Limits::ARGS`].
+    #[error("the program has too many arguments")]
+    TooManyArguments,
+    /// An argument contains a null character.
+    #[error("an argument contains a null character")]
+    BadArgument,
+    /// The wait is longer than [`Limits::WAIT_MS`].
+    #[error("the wait is too long")]
+    LongWait,
+}
+
 impl Task {
-    /// Checks every rule a task must meet before it is stored or run.
+    /// Makes sure that the task obeys all rules.
     ///
     /// # Errors
     ///
-    /// Returns the first rule that is broken.
+    /// Returns the first rule that the task does not obey.
     pub fn validate(&self) -> Result<(), ValidationError> {
         if self.name.trim().is_empty() {
             return Err(ValidationError::EmptyName);
@@ -134,9 +175,9 @@ impl Task {
             return Err(ValidationError::TooManySteps);
         }
         for (index, step) in self.steps.iter().enumerate() {
-            step.check().map_err(|reason| ValidationError::Step {
+            step.check().map_err(|problem| ValidationError::Step {
                 number: index + 1,
-                reason,
+                problem,
             })?;
         }
         Ok(())
@@ -144,78 +185,75 @@ impl Task {
 }
 
 impl Step {
-    fn check(&self) -> Result<(), &'static str> {
+    fn check(&self) -> Result<(), StepProblem> {
         match self {
             Self::TypeText { text } => check_text(text),
             Self::OpenUrl { url } => web_address(url).map(drop),
             Self::OpenPath { path } => check_path(path),
             Self::RunProgram { program, args } => check_program(program, args),
-            Self::Wait { ms } if *ms > Limits::WAIT_MS => {
-                Err("bekleme süresi en fazla 60 saniye olabilir.")
-            }
+            Self::Wait { ms } if *ms > Limits::WAIT_MS => Err(StepProblem::LongWait),
             Self::Shortcut { .. } | Self::Media { .. } | Self::Wait { .. } => Ok(()),
         }
     }
 }
 
-fn check_text(text: &str) -> Result<(), &'static str> {
+fn check_text(text: &str) -> Result<(), StepProblem> {
     if text.is_empty() {
-        return Err("yazılacak metin boş.");
+        return Err(StepProblem::EmptyText);
     }
     if text.chars().count() > Limits::TEXT {
-        return Err("metin en fazla 5000 karakter olabilir.");
+        return Err(StepProblem::LongText);
     }
     if text
         .chars()
         .any(|c| c.is_control() && !matches!(c, '\n' | '\t'))
     {
-        return Err("metinde desteklenmeyen kontrol karakteri var.");
+        return Err(StepProblem::ControlCharacter);
     }
     Ok(())
 }
 
-/// Parses an address and lets only `http` and `https` through.
+/// Reads an address. Only `http` and `https` are permitted.
 ///
-/// Parsing forgives stray spaces, line breaks and missing slashes. The system
-/// has to be given the parsed address, not the original text, or it could read
-/// that text differently from the check.
-pub(crate) fn web_address(url: &str) -> Result<Url, &'static str> {
-    // Other schemes (file:, ms-settings:, custom protocols) can start programs,
-    // so only ordinary web addresses are let through.
-    let parsed = Url::parse(url).map_err(|_| "adres geçerli değil. https:// ile başlamalı.")?;
+/// The parser ignores some incorrect spaces, line breaks and slashes. Always
+/// give the parsed address to the system, not the initial text. If not, the
+/// system can read a different address than this check.
+pub(crate) fn web_address(url: &str) -> Result<Url, StepProblem> {
+    // Other schemes (file:, ms-settings:, custom protocols) can start programs.
+    let parsed = Url::parse(url).map_err(|_| StepProblem::BadAddress)?;
     if matches!(parsed.scheme(), "http" | "https") {
         Ok(parsed)
     } else {
-        Err("yalnızca http ve https adresleri açılabilir.")
+        Err(StepProblem::AddressScheme)
     }
 }
 
-fn check_path(path: &str) -> Result<(), &'static str> {
+fn check_path(path: &str) -> Result<(), StepProblem> {
     if path.contains('\0') {
-        return Err("dosya yolu geçersiz karakter içeriyor.");
+        return Err(StepProblem::BadPath);
     }
     if Path::new(path).is_absolute() {
         Ok(())
     } else {
-        Err("bir dosya, klasör ya da uygulama seç.")
+        Err(StepProblem::NoPath)
     }
 }
 
-fn check_program(program: &str, args: &[String]) -> Result<(), &'static str> {
+fn check_program(program: &str, args: &[String]) -> Result<(), StepProblem> {
     check_path(program)?;
-    // The std::process docs warn that batch files go through cmd.exe, whose
-    // argument parsing cannot be escaped reliably.
+    // Windows gives batch files to cmd.exe. The std::process documentation says
+    // that there is no safe method to escape arguments for cmd.exe.
     let is_batch = Path::new(program)
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("bat") || ext.eq_ignore_ascii_case("cmd"));
     if is_batch {
-        return Err(".bat ve .cmd dosyaları için \"Uygulama veya dosya aç\" adımını kullan.");
+        return Err(StepProblem::BatchFile);
     }
     if args.len() > Limits::ARGS {
-        return Err("en fazla 32 parametre verilebilir.");
+        return Err(StepProblem::TooManyArguments);
     }
     if args.iter().any(|arg| arg.contains('\0')) {
-        return Err("parametre geçersiz karakter içeriyor.");
+        return Err(StepProblem::BadArgument);
     }
     Ok(())
 }
@@ -231,7 +269,7 @@ mod tests {
 
     fn check(step: Step) -> Result<(), ValidationError> {
         Task {
-            name: "Deneme".into(),
+            name: "Test".into(),
             steps: vec![step],
         }
         .validate()
@@ -249,7 +287,7 @@ mod tests {
     }
 
     #[test]
-    fn only_web_addresses_can_be_opened() {
+    fn only_web_addresses_are_permitted() {
         assert!(check(url("https://stackoverflow.com/?q=rust")).is_ok());
         for bad in [
             "file:///etc/passwd",
@@ -258,7 +296,7 @@ mod tests {
             "stackoverflow.com",
             "",
         ] {
-            assert!(check(url(bad)).is_err(), "{bad} should be rejected");
+            assert!(check(url(bad)).is_err(), "{bad} must not be permitted");
         }
     }
 
@@ -273,15 +311,15 @@ mod tests {
     #[test]
     fn text_keeps_line_breaks_but_not_escape_codes() {
         let text = |text: &str| Step::TypeText { text: text.into() };
-        assert!(check(text("Selam,\n\tığüşöç")).is_ok());
+        assert!(check(text("Hello,\n\té日")).is_ok());
         assert!(check(text("\u{1b}[31m")).is_err());
         assert!(check(text("")).is_err());
-        assert!(check(text(&"ş".repeat(Limits::TEXT))).is_ok());
-        assert!(check(text(&"ş".repeat(Limits::TEXT + 1))).is_err());
+        assert!(check(text(&"é".repeat(Limits::TEXT))).is_ok());
+        assert!(check(text(&"é".repeat(Limits::TEXT + 1))).is_err());
     }
 
     #[test]
-    fn size_limits_are_enforced() {
+    fn size_limits_apply() {
         let wait = Step::Wait { ms: 1 };
         let task = |name: &str, count: usize| Task {
             name: name.into(),
@@ -306,7 +344,7 @@ mod tests {
     }
 
     #[test]
-    fn unknown_fields_are_refused() {
+    fn unknown_fields_are_not_permitted() {
         let json = r#"{"type":"openUrl","url":"https://a.b","shell":true}"#;
         assert!(serde_json::from_str::<Step>(json).is_err());
     }
