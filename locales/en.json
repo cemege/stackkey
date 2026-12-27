@@ -130,6 +130,7 @@
 
   "flash.intro": "A new keyboard sends Ctrl, C and V. To use tasks, install the StackKey firmware on it. You do this only one time, and you can go back to Ctrl, C and V.",
   "flash.installed": "Your keyboard has the StackKey firmware. Press a key. If the same key moves on the model, the setup is complete.",
+  "flash.alone": "Without StackKey, for example on a different computer, the keys do play/pause, copy and paste.",
   "flash.lights": "Lights: hold the Stack Overflow key and press C to set them to on or off. Press V to change the effect.",
   "flash.outdated": "A new version of the keyboard firmware is available. StackKey installs it in some seconds. You do not have to disconnect the cable.",
   "flash.model": "Which keyboard do you have?",

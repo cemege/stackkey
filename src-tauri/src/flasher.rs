@@ -14,7 +14,7 @@ use tauri::{AppHandle, Emitter as _};
 use thiserror::Error;
 
 use crate::{
-    device::{self, Device, Layout, Model},
+    device::{self, Command, Device, Layout, Model, Pad},
     firmware,
 };
 
@@ -329,7 +329,9 @@ impl World for Computer {
     fn start_bootloader(&mut self) {
         // The pad can disconnect before it answers. If the command has no effect,
         // the user does the manual steps.
-        if let Err(error) = device::start_bootloader() {
+        let sent = Pad::open()
+            .and_then(|pad| pad.map_or(Ok(()), |pad| pad.send(Command::StartBootloader)));
+        if let Err(error) = sent {
             log::info!("the firmware did not answer: {error}");
         }
     }

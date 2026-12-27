@@ -130,6 +130,7 @@
 
   "flash.intro": "Klavye fabrikadan Ctrl, C ve V gönderecek şekilde çıkıyor. Görev atamak için içine StackKey yazılımını yüklemen gerekiyor. Bunu bir kez yapıyorsun, istediğinde Ctrl, C ve V'ye dönebilirsin.",
   "flash.installed": "Klavyende StackKey yazılımı var. Bir tuşa bas, modelde de aynı tuş basılıyorsa kurulum tamam.",
+  "flash.alone": "StackKey kapalıyken ya da başka bir bilgisayarda tuşlar oynat/duraklat, kopyala ve yapıştır olarak çalışır.",
   "flash.lights": "Işıklar: Stack Overflow tuşunu basılı tutup C'ye basınca açılıp kapanır, V'ye basınca efekt değişir.",
   "flash.outdated": "Klavye yazılımının yeni sürümü var. StackKey bunu birkaç saniyede yükler, kabloyu çıkarman gerekmez.",
   "flash.model": "Hangi klavye sende?",

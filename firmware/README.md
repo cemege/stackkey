@@ -4,20 +4,33 @@
 the repository have the license GPL-3.0-or-later. These files come from
 [QMK](https://github.com/qmk/qmk_firmware) and operate on the keyboard.
 
-With `keymap.c`, the keys send F16, F17 and F18, from left to right. The lights slowly go
-through all colors, the same as with the factory firmware.
+The lights slowly go through all colors, the same as with the factory firmware. The keys
+have these functions:
 
-| Keys | Function |
-| --- | --- |
-| Hold Stack Overflow, press C | Sets the lights to on or off |
-| Hold Stack Overflow, press V | Changes the light effect |
+| Keys | While the app runs | Without the app |
+| --- | --- | --- |
+| Stack Overflow | F16 | Play/pause |
+| C | F17 | Copy |
+| V | F18 | Paste |
+| Hold Stack Overflow, press C | Sets the lights to on or off | The same |
+| Hold Stack Overflow, press V | Changes the light effect | The same |
+
+Copy and paste use Cmd on a Mac and Ctrl on other computers. QMK finds the operating system
+from the USB messages at the start. If it is not sure, the keyboard uses Ctrl.
 
 The keyboard keeps these settings when you disconnect the cable. Because the Stack Overflow
-key can start such a combination, the keyboard sends its F16 when you release the key.
+key can start such a combination, the keyboard sends its code when you release the key.
 
-`rules.mk` adds a second USB interface ("raw HID"). The app uses it for one command, which
-starts the bootloader. Thus a subsequent installation needs no manual step. The keyboard
-sends no data through this interface.
+`rules.mk` adds a second USB interface ("raw HID"). The app uses it for
+three commands. The keyboard sends no data through this interface.
+
+| Command | Function |
+| --- | --- |
+| 1 | Starts the bootloader. Thus a subsequent installation needs no manual step |
+| 2 | The app runs. The app sends this each second |
+| 3 | The app closes |
+
+If the keyboard gets no command 2 for 5 seconds, it continues without the app.
 
 | File in `prebuilt/` | Function |
 | --- | --- |

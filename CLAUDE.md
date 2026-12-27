@@ -19,8 +19,11 @@ Path of a key press: the pad sends F16/F17/F18 (`firmware/keymap.c`) → `pad.rs
 queue in `worker.rs` → `run_task` → `executor.rs`.
 The codes in `keymap.c` and `pad.rs` must be the same.
 
+The pad sends these codes only while `link.rs` tells it each second that the app runs. Without
+this, it does play/pause, copy and paste. The commands in `keymap.c` and `device.rs` must be the same.
+
 Path of a flash: `flash.ts` → `flasher.rs` (finds the pad, driver, progress) → `stackkey-flash`.
-The bootloader command in `keymap.c` and `device.rs` must be the same. If you change `keymap.c`,
+If you change `keymap.c`,
 `config.h` or `rules.mk`, increase the version in `config.h` and `device.rs`, run the test in
 `firmware/test`, and build the files in `firmware/prebuilt` again.
 

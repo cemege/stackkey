@@ -9,6 +9,7 @@ mod executor;
 mod firmware;
 mod flasher;
 mod language;
+mod link;
 mod pad;
 mod state;
 mod tray;
@@ -65,6 +66,7 @@ fn main() -> ExitCode {
             app.manage(flasher::Flasher::default());
             app.manage(worker::Worker::start(handle.clone())?);
             pad::register(handle);
+            app.manage(link::Link::start()?);
             tray::create(handle)?;
             if std::env::args().any(|arg| arg == HIDDEN_FLAG || arg == OLD_HIDDEN_FLAG)
                 && let Some(window) = app.get_webview_window("main")
@@ -101,6 +103,7 @@ fn main() -> ExitCode {
                     tray::show_window(app);
                 }
                 if let tauri::RunEvent::Exit = event {
+                    app.state::<link::Link>().close();
                     app.state::<worker::Worker>().close();
                 }
             });

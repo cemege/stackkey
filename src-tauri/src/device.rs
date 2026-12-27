@@ -1,4 +1,6 @@
-use hidapi::{DeviceInfo, HidApi, HidError};
+use std::sync::{Mutex, PoisonError};
+
+use hidapi::{DeviceInfo, HidApi, HidDevice, HidError};
 use serde::{Deserialize, Serialize};
 
 /// USB vendor id of Drop Inc., as set in QMK's `keyboards/drop/thekey`.
@@ -8,10 +10,21 @@ const DROP: u16 = 0x359B;
 /// pad, only the `StackKey` layout has this interface.
 const RAW_HID: u16 = 0xFF60;
 
-/// The command that starts the bootloader. `firmware/keymap.c` must have the same
-/// values.
-const COMMAND_BOOTLOADER: u8 = 0x01;
-const BOOTLOADER_TEXT: &[u8] = b"StackKey\0";
+/// A command to the `StackKey` firmware. `firmware/keymap.c` must have the same values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Command {
+    StartBootloader = 1,
+    /// The app does the tasks. The keyboard needs this command again and again.
+    AppRuns = 2,
+    /// The keys must operate without the app.
+    AppStops = 3,
+}
+
+/// The firmware obeys a command only if this text follows it.
+const COMMAND_TEXT: &[u8] = b"StackKey\0";
+
+/// The USB library cannot make two lists of devices at the same time on macOS.
+static USB: Mutex<()> = Mutex::new(());
 
 /// The version of the `StackKey` firmware in `firmware/prebuilt`. The keyboard reports
 /// it in the low byte of its USB version. `firmware/config.h` must have the same number.
@@ -34,7 +47,7 @@ pub enum Model {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Layout {
-    /// The keys send F16, F17 and F18. The tasks need this layout.
+    /// While the app runs, the keys send F16, F17 and F18. The tasks need this layout.
     StackKey,
     /// The keys send Ctrl, C and V.
     Factory,
@@ -54,30 +67,40 @@ pub struct Device {
 /// Finds the pad in the list of USB devices from the operating system. Does not
 /// open the device.
 pub fn connected() -> Option<Device> {
+    let _usb = USB.lock().unwrap_or_else(PoisonError::into_inner);
     let api = HidApi::new()
         .inspect_err(|error| log::warn!("cannot get the list of USB devices: {error}"))
         .ok()?;
     combine(api.device_list().filter_map(identify_device))
 }
 
-/// Tells the `StackKey` firmware to start the bootloader. Does nothing if there is
-/// no pad with this firmware.
-pub fn start_bootloader() -> Result<(), HidError> {
-    let api = HidApi::new()?;
-    let is_link = |device: &&DeviceInfo| {
-        identify_device(device).is_some_and(|device| device.layout == Layout::StackKey)
-    };
-    if let Some(device) = api.device_list().find(is_link) {
-        device.open_device(&api)?.write(&bootloader_report())?;
+/// The connection to a pad with the `StackKey` firmware.
+pub struct Pad(HidDevice);
+
+impl Pad {
+    /// Connects to the pad. Returns `None` if there is no pad with this firmware.
+    pub fn open() -> Result<Option<Self>, HidError> {
+        let _usb = USB.lock().unwrap_or_else(PoisonError::into_inner);
+        let api = HidApi::new()?;
+        let is_link = |device: &&DeviceInfo| {
+            identify_device(device).is_some_and(|device| device.layout == Layout::StackKey)
+        };
+        let device = api.device_list().find(is_link);
+        device
+            .map(|device| device.open_device(&api).map(Self))
+            .transpose()
     }
-    Ok(())
+
+    pub fn send(&self, command: Command) -> Result<(), HidError> {
+        self.0.write(&report(command)).map(drop)
+    }
 }
 
-fn bootloader_report() -> [u8; REPORT + 1] {
+fn report(command: Command) -> [u8; REPORT + 1] {
     // The first byte is the report number. It is zero, because there is only one.
     let mut report = [0; REPORT + 1];
-    report[1] = COMMAND_BOOTLOADER;
-    report[2..2 + BOOTLOADER_TEXT.len()].copy_from_slice(BOOTLOADER_TEXT);
+    report[1] = command as u8;
+    report[2..2 + COMMAND_TEXT.len()].copy_from_slice(COMMAND_TEXT);
     report
 }
 
@@ -194,13 +217,17 @@ mod tests {
     }
 
     #[test]
-    fn the_firmware_knows_the_bootloader_command() {
+    fn the_firmware_knows_the_commands() {
         let keymap = include_str!("../../firmware/keymap.c");
-        let text = str::from_utf8(BOOTLOADER_TEXT)
-            .unwrap()
-            .trim_end_matches('\0');
-        assert!(keymap.contains(&format!("COMMAND_BOOTLOADER {COMMAND_BOOTLOADER:#04x}")));
-        assert!(keymap.contains(&format!("BOOTLOADER_TEXT[] PROGMEM = \"{text}\"")));
-        assert_eq!(bootloader_report()[..11], *b"\0\x01StackKey\0");
+        let commands = "{ COMMAND_BOOTLOADER = 1, COMMAND_APP_RUNS, COMMAND_APP_STOPS }";
+        assert!(keymap.contains(commands));
+        assert!(keymap.contains("COMMAND_TEXT[] PROGMEM = \"StackKey\""));
+        for (command, start) in [
+            (Command::StartBootloader, b"\0\x01StackKey\0"),
+            (Command::AppRuns, b"\0\x02StackKey\0"),
+            (Command::AppStops, b"\0\x03StackKey\0"),
+        ] {
+            assert_eq!(report(command)[..11], *start);
+        }
     }
 }

@@ -58,6 +58,7 @@ export class FlashPanel {
         "idle",
         h("p", {}, t(this.device.outdated ? "flash.outdated" : "flash.installed")),
         !this.device.outdated && h("p", {}, t("flash.lights")),
+        !this.device.outdated && h("p", {}, t("flash.alone")),
         actions(
           button("flash.factory", () => this.start({ model: known, layout: "factory", confirmed: false })),
           this.device.outdated ? button("flash.update", install, "primary") : button("flash.again", install),
