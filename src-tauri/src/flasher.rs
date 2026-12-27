@@ -14,7 +14,7 @@ use tauri::{AppHandle, Emitter as _};
 use thiserror::Error;
 
 use crate::{
-    device::{self, Device, Layout, Model},
+    device::{self, Command, Device, Layout, Model, Pad},
     firmware,
 };
 
@@ -232,6 +232,7 @@ fn flash<W: World>(world: &mut W, job: Job) -> Result<(), Failure> {
     let expected = Device {
         model: Some(job.model),
         layout: job.layout,
+        outdated: false,
     };
     for _ in 0..RETURN_POLLS {
         if world.pad() == Some(expected) {
@@ -328,7 +329,9 @@ impl World for Computer {
     fn start_bootloader(&mut self) {
         // The pad can disconnect before it answers. If the command has no effect,
         // the user does the manual steps.
-        if let Err(error) = device::start_bootloader() {
+        let sent = Pad::open()
+            .and_then(|pad| pad.map_or(Ok(()), |pad| pad.send(Command::StartBootloader)));
+        if let Err(error) = sent {
             log::info!("the firmware did not answer: {error}");
         }
     }
@@ -385,15 +388,18 @@ mod tests {
     const V2_FACTORY: Device = Device {
         model: Some(Model::V2),
         layout: Layout::Factory,
+        outdated: false,
     };
     const V2_STACKKEY: Device = Device {
         model: Some(Model::V2),
         layout: Layout::StackKey,
+        outdated: false,
     };
     /// The pad with its initial firmware.
     const NEW: Device = Device {
         model: None,
         layout: Layout::Factory,
+        outdated: false,
     };
 
     /// The memory of the pad. It has only the parts of the protocol that a
@@ -541,6 +547,20 @@ mod tests {
         world.after = Some(V2_FACTORY);
         let layout = Layout::Factory;
         assert_eq!(world.run(Job { layout, ..JOB }), Ok(()));
+        assert_eq!(world.stages[..2], [Stage::Preparing, Stage::Erasing]);
+    }
+
+    #[test]
+    fn an_update_replaces_the_old_firmware() {
+        let outdated = true;
+        let mut world = FakeWorld::new([(
+            Some(Device {
+                outdated,
+                ..V2_STACKKEY
+            }),
+            0,
+        )]);
+        assert_eq!(world.run(JOB), Ok(()));
         assert_eq!(world.stages[..2], [Stage::Preparing, Stage::Erasing]);
     }
 

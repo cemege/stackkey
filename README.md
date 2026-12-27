@@ -42,6 +42,15 @@ a paid certificate. Thus Windows and macOS show a warning the first time.
 The firmware is necessary because the factory firmware sends only Ctrl, C and V. The
 computer cannot know if these keys come from the macropad or from your main keyboard.
 
+To set the lights of the macropad to on or off, hold the Stack Overflow key and press C. To
+change the light effect, hold the Stack Overflow key and press V. The task of the Stack
+Overflow key starts when you release the key.
+
+The macropad also operates without the app, for example on a different computer. The keys
+then do play/pause, copy and paste. On a Mac, copy and paste use Cmd, not Ctrl. When the app
+starts, the keys start your tasks again. If the app closes unexpectedly, this change takes
+approximately 5 seconds.
+
 The app writes the firmware, reads it back and compares it. If this stops before its end, the
 macropad is not damaged: do the installation again. In the same window, you can also go back
 to Ctrl, C and V. After the first installation, the app needs no manual step for this.

@@ -60,7 +60,7 @@ const SAMPLE_PROPOSAL: Proposal = {
 /** Shows each step of a flash, without a keyboard. */
 function previewFlash(): Flash {
   let handle: (event: FlashEvent) => void = () => {};
-  let device: Snapshot["device"] = { model: null, layout: "factory" };
+  let device: Snapshot["device"] = { model: null, layout: "factory", outdated: false };
   let timer = 0;
   return {
     start: async ({ model, layout }) => {
@@ -74,7 +74,7 @@ function previewFlash(): Flash {
       const next = () => {
         const event = events.shift();
         if (!event) return;
-        if (event.stage === "done") device = { model, layout };
+        if (event.stage === "done") device = { model, layout, outdated: false };
         handle(event);
         timer = window.setTimeout(next, 60);
       };

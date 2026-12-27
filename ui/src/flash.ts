@@ -53,12 +53,15 @@ export class FlashPanel {
   private showStart(): void {
     const known = this.device?.model ?? null;
     if (this.device?.layout === "stackkey" && known) {
+      const install = () => this.start({ model: known, layout: "stackkey", confirmed: false });
       this.show(
         "idle",
-        h("p", {}, t("flash.installed")),
+        h("p", {}, t(this.device.outdated ? "flash.outdated" : "flash.installed")),
+        !this.device.outdated && h("p", {}, t("flash.lights")),
+        !this.device.outdated && h("p", {}, t("flash.alone")),
         actions(
           button("flash.factory", () => this.start({ model: known, layout: "factory", confirmed: false })),
-          button("flash.again", () => this.start({ model: known, layout: "stackkey", confirmed: false })),
+          this.device.outdated ? button("flash.update", install, "primary") : button("flash.again", install),
         ),
       );
       return;
@@ -185,7 +188,7 @@ function models(choose: (model: Model) => void): HTMLElement {
   return h("fieldset", {}, h("legend", {}, t("flash.model")), ...MODELS.map(choice));
 }
 
-type ButtonText = `flash.${"install" | "again" | "factory" | "cancel" | "close" | "back" | "retry" | "confirm"}`;
+type ButtonText = `flash.${"install" | "update" | "again" | "factory" | "cancel" | "close" | "back" | "retry" | "confirm"}`;
 
 function button(text: ButtonText, action: () => unknown, className = ""): HTMLButtonElement {
   const element = h("button", { type: "button", className }, t(text));
