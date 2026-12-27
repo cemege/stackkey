@@ -6,7 +6,6 @@
 // and V keys of the primary keyboard.
 #include QMK_KEYBOARD_H
 
-//
 // While the Stack Overflow key is held, C sets the lights to on or off and V changes the
 // light effect, the same as with the factory firmware.
 enum layers { TASKS, LIGHTS };
