@@ -190,7 +190,7 @@ fn read<T: DeserializeOwned>(path: &Path) -> Option<T> {
 
 /// The identifier is different for each proposal on this computer. It is not a
 /// secret.
-fn new_id() -> String {
+pub(crate) fn new_id() -> String {
     let since_epoch = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();

@@ -10,12 +10,15 @@ mod flasher;
 mod language;
 mod link;
 mod pad;
+mod remote;
+mod settings;
 mod state;
 mod tray;
 mod worker;
 
 use std::process::ExitCode;
 
+use stackkey_core::Mailbox;
 use tauri::{Manager as _, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 
@@ -36,8 +39,11 @@ fn main() -> ExitCode {
     }
     let result = tauri::Builder::default()
         // This plugin must be the first. A second start only shows the window.
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            tray::show_window(app);
+        .plugin(tauri_plugin_single_instance::init(|app, arguments, _| {
+            // The command line starts the app hidden if it gets no answer.
+            if !arguments.iter().any(|argument| argument == HIDDEN_FLAG) {
+                tray::show_window(app);
+            }
         }))
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
@@ -51,8 +57,8 @@ fn main() -> ExitCode {
             commands::run_key,
             commands::stop_task,
             commands::pick_path,
-            commands::set_autostart,
-            commands::set_language,
+            commands::change_settings,
+            commands::take_setup_request,
             commands::open_firmware_folder,
             commands::start_flash,
             commands::cancel_flash,
@@ -67,6 +73,8 @@ fn main() -> ExitCode {
             pad::register(handle);
             app.manage(link::Link::start()?);
             tray::create(handle)?;
+            // The requests use all parts above.
+            remote::start(handle.clone(), Mailbox::new(&app.path().app_config_dir()?))?;
             if std::env::args().any(|arg| arg == HIDDEN_FLAG || arg == OLD_HIDDEN_FLAG)
                 && let Some(window) = app.get_webview_window("main")
             {

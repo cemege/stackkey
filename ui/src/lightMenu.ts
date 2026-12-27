@@ -66,14 +66,19 @@ export class LightMenu {
     this.#note.textContent = t("light.note");
   }
 
+  /** Shows a light that a different program selected. */
+  set(light: Light): void {
+    this.#light = light;
+    this.#show();
+  }
+
   #open(open: boolean): void {
     this.#menu.hidden = !open;
     this.#button.setAttribute("aria-expanded", String(open));
   }
 
   #change(light: Light): void {
-    this.#light = light;
-    this.#show();
+    this.set(light);
     this.#changed(light);
   }
 

@@ -1,7 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Flash } from "./flash";
-import type { Decision, FlashEvent, KeyEvent, PadKey, Proposal, Snapshot, Task, TaskEvent } from "./types";
+import type { Decision, FlashEvent, KeyEvent, PadKey, Proposal, Settings, Snapshot, Task, TaskEvent } from "./types";
 
 export interface Api {
   state(): Promise<Snapshot>;
@@ -10,13 +10,16 @@ export interface Api {
   /** Stops the task that runs now. */
   stop(): Promise<void>;
   pickPath(): Promise<string | null>;
-  setAutostart(enabled: boolean): Promise<void>;
-  setLanguage(tag: string): Promise<void>;
+  changeSettings(change: Partial<Settings>): Promise<void>;
+  /** Tells one time if a different program asked for the keyboard setup. */
+  takeSetupRequest(): Promise<boolean>;
   openFirmwareFolder(): Promise<void>;
   flash: Flash;
   proposals(): Promise<Proposal[]>;
   answer(id: string, decision: Decision): Promise<void>;
   onShown(handler: () => void): Promise<unknown>;
+  /** A different program changed the settings. */
+  onSettings(handler: () => void): Promise<unknown>;
   onKey(handler: (event: KeyEvent) => void): Promise<unknown>;
   onTask(handler: (event: TaskEvent) => void): Promise<unknown>;
 }
@@ -27,8 +30,8 @@ const desktop: Api = {
   run: (key) => invoke("run_key", { key }),
   stop: () => invoke("stop_task"),
   pickPath: () => invoke("pick_path"),
-  setAutostart: (enabled) => invoke("set_autostart", { enabled }),
-  setLanguage: (tag) => invoke("set_language", { tag }),
+  changeSettings: (change) => invoke("change_settings", { change }),
+  takeSetupRequest: () => invoke("take_setup_request"),
   openFirmwareFolder: () => invoke("open_firmware_folder"),
   flash: {
     start: (job) => invoke("start_flash", { job }),
@@ -39,6 +42,7 @@ const desktop: Api = {
   proposals: () => invoke("show_proposals"),
   answer: (id, decision) => invoke("answer_proposal", { id, decision }),
   onShown: (handler) => listen("window-shown", handler),
+  onSettings: (handler) => listen("settings-changed", handler),
   onKey: (handler) => listen<KeyEvent>("pad-key", (e) => handler(e.payload)),
   onTask: (handler) => listen<TaskEvent>("pad-task", (e) => handler(e.payload)),
 };
@@ -99,8 +103,6 @@ function preview(): Api {
     { type: "shortcut", chord: { modifiers: ["primary"], key } },
   ];
   const config: Snapshot["config"] = {
-    version: 1,
-    language: "en",
     logo: {
       name: "Stack Overflow",
       steps: [{ type: "openUrl", url: "https://stackoverflow.com" }],
@@ -108,13 +110,14 @@ function preview(): Api {
     c: { name: "Copy", steps: chord("C") },
     v: { name: "Paste", steps: chord("V") },
   };
+  const settings: Settings = { language: "en", autostart: false, sound: true, modelLight: { mode: "cycle", hue: 200 } };
   let task: (event: TaskEvent) => void = () => {};
   const flash = previewFlash();
   return {
     state: async () => ({
       config,
       notices: [],
-      autostart: false,
+      settings: { ...settings },
       device: await flash.device(),
       macos: false,
       cli: "C:\\Program Files\\StackKey\\stackkey-cli.exe",
@@ -131,8 +134,8 @@ function preview(): Api {
     },
     stop: async () => {},
     pickPath: async () => "C:\\Program Files\\Example\\example.exe",
-    setAutostart: async () => {},
-    setLanguage: async () => {},
+    changeSettings: async (change) => void Object.assign(settings, change),
+    takeSetupRequest: async () => false,
     openFirmwareFolder: async () => {},
     flash,
     // `npm run dev` with ?proposal in the address shows the approval dialog.
@@ -140,6 +143,7 @@ function preview(): Api {
       new URLSearchParams(location.search).has("proposal") ? [SAMPLE_PROPOSAL] : [],
     answer: async () => history.replaceState(null, "", location.pathname),
     onShown: async () => {},
+    onSettings: async () => {},
     onKey: async () => {},
     onTask: async (handler) => {
       task = handler;

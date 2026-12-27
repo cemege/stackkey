@@ -26,6 +26,15 @@ impl Language {
         Self { texts }
     }
 
+    /// The tags of all languages.
+    pub fn tags() -> Vec<&'static str> {
+        FILES.iter().map(|(tag, _)| *tag).collect()
+    }
+
+    pub fn exists(tag: &str) -> bool {
+        FILES.iter().any(|(known, _)| *known == tag)
+    }
+
     /// Returns the text for `key`, or `key` if there is no text.
     pub fn text<'a>(&'a self, key: &'a str) -> &'a str {
         self.texts.get(key).map_or(key, String::as_str)

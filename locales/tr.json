@@ -32,6 +32,8 @@
   "error.scriptFailed": "Script {code} hata koduyla bitti.",
   "error.scriptKilled": "Script sistem tarafından sonlandırıldı.",
   "error.scriptTimeout": "Script {limit} saniyede bitmediği için durduruldu.",
+  "error.notStarted": "Görev başlamadı, çünkü başka görevler bekliyor ya da biri görevi durdurdu.",
+  "error.unknownLanguage": "{tag} diye bir dil yok. Diller: {tags}.",
   "error.stopped": "Görevi durdurdun.",
   "error.notFound": "{path} bulunamadı.",
   "error.noPermission": "macOS izin vermedi. Sistem Ayarları > Gizlilik ve Güvenlik > Erişilebilirlik bölümünden StackKey'i aç.",
@@ -178,8 +180,8 @@
   "approval.later": "Sonra karar ver",
 
   "agent.title": "Yapay zekâ agent'ı kullan",
-  "agent.intro": "Terminal kullanabilen bir agent senin için görev hazırlayabilir ve klavyenin ışıklarını yönetebilir. Ona bu metni ver. Agent görevlerini, içlerindeki metinler dahil okuyabilir. StackKey bir görevi kaydetmeden önce sana sorar. Işıklar ise hemen değişir.",
-  "agent.prompt": "Klavyemin üç tuşuna görev atamak için StackKey kullanıyorum. Şu programla görevleri okuyabilir, değişiklik önerebilir ve klavyenin ışıklarını yönetebilirsin: {path}. Önce \"guide\" parametresiyle çalıştır ve oradaki talimatlara uy.",
+  "agent.intro": "Terminal kullanabilen bir agent StackKey'i senin için kullanabilir. Ona bu metni ver. Agent görevlerini, içlerindeki metinler dahil okuyabilir. StackKey bir görevi kaydetmeden önce sana sorar. Kayıtlı görevlerini ise sormadan çalıştırabilir, ışıkları ve ayarları hemen değiştirebilir.",
+  "agent.prompt": "Klavyemin üç tuşuna görev atamak için StackKey kullanıyorum. Şu programla görevleri okuyup çalıştırabilir, değişiklik önerebilir, ışıkları ve ayarları yönetebilirsin: {path}. Önce \"guide\" parametresiyle çalıştır ve oradaki talimatlara uy.",
   "agent.copy": "Metni kopyala",
   "agent.copied": "Kopyalandı"
 }

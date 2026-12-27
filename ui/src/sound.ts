@@ -1,13 +1,8 @@
 /** Makes the switch sounds. There is no recording. */
 export class SwitchSound {
   #context: AudioContext | null = null;
-  enabled = localStorage.getItem("sound") !== "off";
 
-  toggle(): boolean {
-    this.enabled = !this.enabled;
-    localStorage.setItem("sound", this.enabled ? "on" : "off");
-    return this.enabled;
-  }
+  constructor(public enabled: boolean) {}
 
   down(): void {
     this.#hit(210, 1900, 0.5);

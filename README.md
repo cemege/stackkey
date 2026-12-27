@@ -82,16 +82,23 @@ script in the app, click "Save and test", and read its output or error below it.
 
 ## Use an AI agent
 
-An AI agent that can use the terminal can make tasks for you and control the lights. Click the keyboard status at
+An AI agent that can use the terminal can use StackKey for you. Click the keyboard status at
 the top right and copy the text for the agent. Then tell the agent what a key must do, for
 example "the C key must open my project and start the music", or "make the lights red".
 
 The agent uses `stackkey-cli`, a small program that the installer puts next to the app. It
-can read the tasks and propose a change. It cannot save or run a task. StackKey shows you
-each step, and the change has an effect only after you approve it.
+can read the tasks and propose a change. It cannot save a task: StackKey shows you each step,
+and the change has an effect only after you approve it.
 
-The agent can set the lights of the macropad to on or off, and change their effect, color and
-brightness. This has an effect immediately, without your approval.
+The agent can do these things without your approval:
+
+- run or stop a task that you saved
+- set the lights of the macropad to on or off, and change their effect, color and brightness
+- change the settings of the app: language, automatic start, sounds and the lights of the model
+- read the status of the keyboard, and open the window for its firmware. Only you can start the
+  installation.
+
+You can use the same commands in your own scripts.
 
 [The guide for agents](crates/stackkey-cli/guide.md) shows the commands and the task format.
 
@@ -117,7 +124,7 @@ You need Rust 1.95 or later, Node 22 or later and the
 - The app starts programs without a shell. It opens only `http` and `https` addresses.
 - A script can do all that you can do on your computer. Use only a script that you understand.
 - The app does not save the output of a script.
-- An AI agent can only propose a task, but it can set the lights. StackKey asks you before it saves the task. This is not
+- An AI agent can run your saved tasks, but it can only propose a new one. StackKey asks you before it saves the task. This is not
   a protection against a harmful program: a program that runs as your user can also change
   your files directly.
 - The app keeps your tasks on your computer as plain text. Do not put passwords in them.

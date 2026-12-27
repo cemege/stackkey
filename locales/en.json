@@ -32,6 +32,8 @@
   "error.scriptFailed": "The script ended with error code {code}.",
   "error.scriptKilled": "The system ended the script.",
   "error.scriptTimeout": "The script did not end in {limit} seconds. StackKey stopped it.",
+  "error.notStarted": "The task did not start, because other tasks wait or somebody stopped it.",
+  "error.unknownLanguage": "There is no language {tag}. The languages are {tags}.",
   "error.stopped": "You stopped the task.",
   "error.notFound": "{path} does not exist.",
   "error.noPermission": "macOS did not give permission. Open System Settings > Privacy & Security > Accessibility and set StackKey to on.",
@@ -178,8 +180,8 @@
   "approval.later": "Decide later",
 
   "agent.title": "Use an AI agent",
-  "agent.intro": "An AI agent that can use the terminal can make tasks for you and control the lights of the keyboard. Give it this text. The agent can read your tasks, also the texts in them. StackKey asks you before it saves a task. The lights change immediately.",
-  "agent.prompt": "I use StackKey to give tasks to the three keys of my keyboard. You can read the tasks, propose changes and control the lights of the keyboard with this program: {path}. Run it with the argument \"guide\" first and obey the instructions.",
+  "agent.intro": "An AI agent that can use the terminal can use StackKey for you. Give it this text. The agent can read your tasks, also the texts in them. StackKey asks you before it saves a task. The agent can run your saved tasks and change the lights and the settings immediately.",
+  "agent.prompt": "I use StackKey to give tasks to the three keys of my keyboard. You can read and run the tasks, propose changes, and control the lights and the settings with this program: {path}. Run it with the argument \"guide\" first and obey the instructions.",
   "agent.copy": "Copy the text",
   "agent.copied": "Copied"
 }

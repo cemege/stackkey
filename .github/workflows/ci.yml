@@ -67,6 +67,8 @@ jobs:
           $cli = "$env:LOCALAPPDATA\StackKey\stackkey-cli.exe"
           & $cli show c | & $cli propose c --file - --wait 0
           if ($LASTEXITCODE -ne 4) { throw "The command line exited with $LASTEXITCODE" }
+          & $cli settings show
+          if ($LASTEXITCODE -ne 0) { throw "The app did not answer the command line" }
           & $cli show
           Stop-Process $app
       - name: Open the disk image and start the app (macOS)
@@ -86,6 +88,7 @@ jobs:
           code=0
           "$cli" show c | "$cli" propose c --file - --wait 0 || code=$?
           test "$code" = 4
+          "$cli" settings show
           pkill -x stackkey
       - uses: actions/upload-artifact@v7
         with:

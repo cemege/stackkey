@@ -27,6 +27,9 @@ this, it does play/pause, copy and paste. The commands in `keymap.c` and
 Path of a light command: `stackkey-cli lights` → `stackkey-device/src/lights.rs` → `keymap.c`, which
 answers with the lights. The app has no part in this.
 
+Path of `stackkey-cli run`, `stop`, `settings` and `keyboard setup`: `ask.rs` → a file in
+`mailbox.rs` → `remote.rs` in the app → an answer file.
+
 Path of a flash: `flash.ts` → `flasher.rs` (finds the pad, driver, progress) → `stackkey-flash`.
 If you change `keymap.c`,
 `config.h` or `rules.mk`, increase the version in `config.h` and `stackkey-device`, run the test in
@@ -44,8 +47,10 @@ Read `docs/rust-guidelines.md` before you write Rust. After a change:
 - Do not write text for the user in code. Add a key to each file in `locales`, and get it with
   `t()` in TypeScript or `language.rs` in Rust. English is the default language.
 - Add a new permission for the window to `build.rs` and to `capabilities/main.json`.
-- `stackkey-cli` can read tasks and propose them (`proposal.rs`). It must not save or run a task.
-  It can set the lights of the pad without an approval.
+- People and AI agents both use StackKey. If you add a function to the window, also add it to
+  `stackkey-cli` and its guide where this is possible and safe.
+- `stackkey-cli` can propose a task (`proposal.rs`), but it must not save one. It can run only a
+  saved task. It must not start a flash, and it must not get the output of a script.
 - If you change a step, also change `crates/stackkey-cli/guide.md` and `details()` in `ui/src/approval.ts`.
 - The window can start a saved task. It must not send steps to run.
 - Do not write the source or the output of a script to a log. They can contain private data.

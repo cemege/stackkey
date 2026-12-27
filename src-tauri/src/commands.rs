@@ -4,17 +4,16 @@
 use std::env;
 
 use serde::Serialize;
-use stackkey_core::{Config, Decision, PadKey, Proposal, Task};
+use stackkey_core::{Config, Decision, PadKey, Proposal, Settings, SettingsChange, Task};
 use stackkey_device::Device;
 use tauri::{AppHandle, Manager as _, State};
-use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_dialog::DialogExt as _;
 
 use crate::{
     firmware,
     flasher::{Flasher, Job},
+    settings,
     state::AppState,
-    tray::TrayMenu,
     worker::Worker,
 };
 
@@ -23,7 +22,7 @@ use crate::{
 pub struct Snapshot {
     config: Config,
     notices: Vec<String>,
-    autostart: bool,
+    settings: Settings,
     device: Option<Device>,
     macos: bool,
     /// The path of the command line for AI agents.
@@ -35,7 +34,7 @@ pub fn get_state(app: AppHandle, state: State<'_, AppState>) -> Snapshot {
     Snapshot {
         config: state.config(),
         notices: state.notices(),
-        autostart: app.autolaunch().is_enabled().unwrap_or(false),
+        settings: settings::read(&app),
         device: stackkey_device::connected(),
         macos: cfg!(target_os = "macos"),
         cli: cli_path(),
@@ -82,27 +81,16 @@ pub fn pick_path(app: AppHandle, state: State<'_, AppState>) -> Result<Option<St
         .transpose()
 }
 
+/// Changes the settings that are in `change`.
 #[tauri::command(async)]
-pub fn set_autostart(app: AppHandle, enabled: bool) -> Result<(), String> {
-    let autostart = app.autolaunch();
-    if enabled {
-        autostart.enable()
-    } else {
-        autostart.disable()
-    }
-    .map_err(|error| error.to_string())
+pub fn change_settings(app: AppHandle, change: SettingsChange) -> Result<(), String> {
+    settings::change(&app, change).map(drop)
 }
 
-/// Saves the language and changes the texts of the tray menu.
-#[tauri::command(async)]
-pub fn set_language(
-    state: State<'_, AppState>,
-    menu: State<'_, TrayMenu>,
-    tag: &str,
-) -> Result<(), String> {
-    state.save_language(tag)?;
-    menu.translate(&state.language())
-        .map_err(|error| error.to_string())
+/// Tells one time if another program asked for the keyboard setup.
+#[tauri::command]
+pub fn take_setup_request(state: State<'_, AppState>) -> bool {
+    state.take_setup_request()
 }
 
 #[tauri::command(async)]
