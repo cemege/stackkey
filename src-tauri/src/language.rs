@@ -1,6 +1,6 @@
 use std::{collections::HashMap, fmt::Display};
 
-use stackkey_core::{ActionError, Limits, StepError, StepProblem, ValidationError};
+use stackkey_core::{ActionError, Limits, ScriptLanguage, StepError, StepProblem, ValidationError};
 
 /// The name and content of each file in `locales`. `build.rs` makes this list.
 const FILES: &[(&str, &str)] = &include!(concat!(env!("OUT_DIR"), "/languages.rs"));
@@ -86,6 +86,12 @@ impl Language {
             StepProblem::LongWait => {
                 return self.limit("error.longWait", &(Limits::WAIT_MS / 1000));
             }
+            StepProblem::LongScript => return self.limit("error.longScript", &Limits::SCRIPT),
+            StepProblem::ScriptTime => {
+                return self.limit("error.scriptTime", &Limits::SCRIPT_SECONDS);
+            }
+            StepProblem::EmptyScript => "error.emptyScript",
+            StepProblem::BadScript => "error.badScript",
             StepProblem::EmptyText => "error.emptyText",
             StepProblem::ControlCharacter => "error.controlCharacter",
             StepProblem::BadAddress => "error.badAddress",
@@ -103,6 +109,19 @@ impl Language {
             ActionError::NoPermission => self.text("error.noPermission").to_owned(),
             ActionError::NotFound(path) => self.fill("error.notFound", &[("path", path)]),
             ActionError::Closing => self.text("error.closing").to_owned(),
+            ActionError::NoInterpreter(language) => {
+                let language = self.text(match language {
+                    ScriptLanguage::PowerShell => "script.powershell",
+                    ScriptLanguage::Shell => "script.shell",
+                    ScriptLanguage::AppleScript => "script.applescript",
+                    ScriptLanguage::Python => "script.python",
+                });
+                self.fill("error.noInterpreter", &[("language", &language)])
+            }
+            ActionError::ScriptFailed(code) => self.fill("error.scriptFailed", &[("code", code)]),
+            ActionError::ScriptKilled => self.text("error.scriptKilled").to_owned(),
+            ActionError::ScriptTimeout(limit) => self.limit("error.scriptTimeout", limit),
+            ActionError::Stopped => self.text("error.stopped").to_owned(),
             // The operating system usually translates its own messages.
             ActionError::System(message) => message.clone(),
         }
@@ -170,6 +189,10 @@ mod tests {
             StepProblem::TooManyArguments,
             StepProblem::BadArgument,
             StepProblem::LongWait,
+            StepProblem::EmptyScript,
+            StepProblem::LongScript,
+            StepProblem::BadScript,
+            StepProblem::ScriptTime,
         ]
         .map(|problem| ValidationError::Step { number: 3, problem });
         let others = [
@@ -181,7 +204,13 @@ mod tests {
             ActionError::NoPermission,
             ActionError::NotFound("x".into()),
             ActionError::Closing,
+            ActionError::ScriptFailed(1),
+            ActionError::ScriptKilled,
+            ActionError::ScriptTimeout(60),
+            ActionError::Stopped,
         ]
+        .into_iter()
+        .chain(ScriptLanguage::ALL.map(ActionError::NoInterpreter))
         .map(|error| StepError::Failed { number: 3, error });
         let errors = problems
             .into_iter()
@@ -191,6 +220,7 @@ mod tests {
         for error in errors {
             let text = language.step_error(&error);
             assert!(!text.contains("error."), "{error:?}: {text}");
+            assert!(!text.contains(" script."), "{error:?}: {text}");
             assert!(!text.contains('{'), "{error:?}: {text}");
         }
     }

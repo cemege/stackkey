@@ -2,7 +2,9 @@ use std::{path::Path, time::Duration};
 
 use thiserror::Error;
 
-use crate::{Chord, MediaKey, Step, Task, ValidationError, task::web_address};
+use crate::{
+    Chord, MediaKey, Script, ScriptLanguage, Step, Task, ValidationError, task::web_address,
+};
 
 /// Why the operating system could not do an action.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -16,6 +18,21 @@ pub enum ActionError {
     /// The app closes while the task runs.
     #[error("the app closes")]
     Closing,
+    /// This computer does not have the program that runs the script.
+    #[error("there is no interpreter for {0:?}")]
+    NoInterpreter(ScriptLanguage),
+    /// The script ended with an error code.
+    #[error("the script ended with error code {0}")]
+    ScriptFailed(i32),
+    /// The operating system ended the script.
+    #[error("the system ended the script")]
+    ScriptKilled,
+    /// The script did not end before its time limit, in seconds.
+    #[error("the script did not end in {0} seconds")]
+    ScriptTimeout(u32),
+    /// The user stopped the task.
+    #[error("the user stopped the task")]
+    Stopped,
     /// The operating system gave its own message.
     #[error("{0}")]
     System(String),
@@ -59,8 +76,19 @@ pub trait Executor {
     ///
     /// Returns an error if the program does not start.
     fn run_program(&mut self, program: &Path, args: &[String]) -> Result<(), ActionError>;
+    /// Runs a script and waits for its end.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the script does not start, fails, uses all its time
+    /// or is stopped.
+    fn run_script(&mut self, script: &Script) -> Result<(), ActionError>;
     /// Waits before the next step.
-    fn wait(&mut self, duration: Duration);
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the user stops the task.
+    fn wait(&mut self, duration: Duration) -> Result<(), ActionError>;
 }
 
 /// Why a task stopped.
@@ -106,10 +134,8 @@ pub fn run_task(task: &Task, executor: &mut impl Executor) -> Result<(), StepErr
             },
             Step::OpenPath { path } => executor.open_path(Path::new(path)),
             Step::RunProgram { program, args } => executor.run_program(Path::new(program), args),
-            Step::Wait { ms } => {
-                executor.wait(Duration::from_millis(u64::from(*ms)));
-                Ok(())
-            }
+            Step::RunScript(script) => executor.run_script(script),
+            Step::Wait { ms } => executor.wait(Duration::from_millis(u64::from(*ms))),
         };
         result.map_err(|error| StepError::Failed {
             number: index + 1,
@@ -159,8 +185,11 @@ mod tests {
         fn run_program(&mut self, program: &Path, args: &[String]) -> Result<(), ActionError> {
             self.note(format!("run {} {args:?}", program.display()))
         }
-        fn wait(&mut self, duration: Duration) {
-            self.log.push(format!("wait {duration:?}"));
+        fn run_script(&mut self, script: &Script) -> Result<(), ActionError> {
+            self.note(format!("script {}", script.source))
+        }
+        fn wait(&mut self, duration: Duration) -> Result<(), ActionError> {
+            self.note(format!("wait {duration:?}"))
         }
     }
 
@@ -186,6 +215,11 @@ mod tests {
             url("https://a.b"),
             Step::Wait { ms: 250 },
             text("x"),
+            Step::RunScript(Script {
+                language: ScriptLanguage::Python,
+                source: "print(1)".into(),
+                timeout_seconds: 1,
+            }),
             Step::Media {
                 key: MediaKey::Mute,
             },
@@ -193,7 +227,13 @@ mod tests {
         run_task(&task, &mut recorder).unwrap();
         assert_eq!(
             recorder.log,
-            ["url https://a.b/", "wait 250ms", "text x", "media Mute"]
+            [
+                "url https://a.b/",
+                "wait 250ms",
+                "text x",
+                "script print(1)",
+                "media Mute"
+            ]
         );
     }
 

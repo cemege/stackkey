@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use url::Url;
 
-use crate::Chord;
+use crate::{Chord, Script};
 
 /// The maximum sizes of a task.
 #[derive(Debug, Clone, Copy)]
@@ -21,6 +21,10 @@ impl Limits {
     pub const WAIT_MS: u32 = 60_000;
     /// Maximum number of arguments for a program.
     pub const ARGS: usize = 32;
+    /// Maximum length of a script, in characters.
+    pub const SCRIPT: usize = 20_000;
+    /// Maximum time limit of a script, in seconds.
+    pub const SCRIPT_SECONDS: u32 = 600;
 }
 
 /// A system media key.
@@ -73,6 +77,8 @@ pub enum Step {
         #[serde(default)]
         args: Vec<String>,
     },
+    /// Run a script and wait for its end.
+    RunScript(Script),
     /// Press a media key.
     Media {
         /// The key to press.
@@ -156,6 +162,18 @@ pub enum StepProblem {
     /// The wait is longer than [`Limits::WAIT_MS`].
     #[error("the wait is too long")]
     LongWait,
+    /// The script has no text.
+    #[error("the script is empty")]
+    EmptyScript,
+    /// The script is longer than [`Limits::SCRIPT`].
+    #[error("the script is too long")]
+    LongScript,
+    /// The script contains a null character.
+    #[error("the script contains a null character")]
+    BadScript,
+    /// The time limit is zero or more than [`Limits::SCRIPT_SECONDS`].
+    #[error("the time limit of the script is not in the permitted range")]
+    ScriptTime,
 }
 
 impl Task {
@@ -191,6 +209,7 @@ impl Step {
             Self::OpenUrl { url } => web_address(url).map(drop),
             Self::OpenPath { path } => check_path(path),
             Self::RunProgram { program, args } => check_program(program, args),
+            Self::RunScript(script) => script.check(),
             Self::Wait { ms } if *ms > Limits::WAIT_MS => Err(StepProblem::LongWait),
             Self::Shortcut { .. } | Self::Media { .. } | Self::Wait { .. } => Ok(()),
         }
