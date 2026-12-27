@@ -39,6 +39,7 @@ fn main() -> ExitCode {
             commands::get_state,
             commands::save_task,
             commands::run_key,
+            commands::stop_task,
             commands::pick_path,
             commands::set_autostart,
             commands::set_language,
@@ -76,8 +77,9 @@ fn main() -> ExitCode {
                 if let tauri::RunEvent::Reopen { .. } = event {
                     tray::show_window(app);
                 }
-                #[cfg(not(target_os = "macos"))]
-                let _ = (app, event);
+                if let tauri::RunEvent::Exit = event {
+                    app.state::<worker::Worker>().close();
+                }
             });
             ExitCode::SUCCESS
         }

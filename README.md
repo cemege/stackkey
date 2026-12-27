@@ -10,7 +10,8 @@ StackKey is a desktop app for Windows and macOS. It is written in Rust.
 ![The macropad floats in space, with light inside its case](docs/screenshot.png)
 
 One key press can do several steps in sequence. A step can press a shortcut, type text,
-open an app, a file or a website, start a program with arguments, press a media key, or wait.
+open an app, a file or a website, start a program with arguments, run a script that you
+write, press a media key, or wait.
 The macropad on the screen is a 3D model. You can turn it with the mouse. Its keys move
 when you press the real keys. Its lights go through all colors, or show one color that you select.
 
@@ -44,6 +45,26 @@ When you close the window, the app continues to run in the tray.
 On macOS, shortcuts and typed text need a permission. Give it in System Settings > Privacy &
 Security > Accessibility.
 
+## Scripts
+
+With the step "Run a script", a key can do a task that StackKey does not have. Write the
+script in the app, click "Save and test", and read its output or error below it.
+
+| Language | System |
+| --- | --- |
+| PowerShell | Windows |
+| Shell (bash) | macOS |
+| AppleScript | macOS |
+| Python 3 | Windows and macOS, if you install Python |
+
+- The next step starts when the script ends. If the script fails, the task stops.
+- A script fails if its exit code is not zero.
+- Each script has a time limit of 60 seconds. You can change it, up to 600 seconds.
+- Click "Stop" to end a script that runs. This also ends the programs that it started.
+  But a program that leaves the process group of the script continues, and so does a script
+  if the app crashes.
+- The script starts in your home folder.
+
 ## Building
 
 You need Rust 1.95 or later, Node 22 or later and the
@@ -58,6 +79,8 @@ You need Rust 1.95 or later, Node 22 or later and the
 
 - The app does not connect to the internet.
 - The app starts programs without a shell. It opens only `http` and `https` addresses.
+- A script can do all that you can do on your computer. Use only a script that you understand.
+- The app does not save the output of a script.
 - The app keeps your tasks on your computer as plain text. Do not put passwords in them.
 
 ## License
