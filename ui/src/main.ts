@@ -3,6 +3,8 @@ import { h } from "./dom";
 import { Editor } from "./editor";
 import { openGuide } from "./guide";
 import { LANGUAGES, setLanguage, t } from "./language";
+import { loadLight, saveLight } from "./light";
+import { LightMenu } from "./lightMenu";
 import { LEGEND_FONT } from "./scene/keycap";
 import { loadParts } from "./scene/parts";
 import { Stage } from "./scene/stage";
@@ -35,7 +37,12 @@ async function start(): Promise<void> {
     refresh();
   };
 
-  const stage = new Stage(canvas, parts, { select, press });
+  const light = loadLight();
+  const stage = new Stage(canvas, parts, light, { select, press });
+  const lightMenu = new LightMenu(light, (changed) => {
+    stage.setLight(changed);
+    saveLight(changed);
+  });
   const editor = new Editor(state.macos, {
     save: async (key, task) => {
       await api.save(key, task);
@@ -118,6 +125,7 @@ async function start(): Promise<void> {
     reset.title = t("view.resetHint");
     showStatus();
     showSound();
+    lightMenu.translate();
     editor.translate();
   };
   const refresh = () => {
@@ -139,7 +147,7 @@ async function start(): Promise<void> {
   };
 
   ui.append(
-    h("header", { className: "bar" }, h("h1", {}, "StackKey"), h("div", {}, reset, mute, language, status)),
+    h("header", { className: "bar" }, h("h1", {}, "StackKey"), h("div", {}, reset, lightMenu.element, mute, language, status)),
     dockBar,
     editor.element,
     toast,
