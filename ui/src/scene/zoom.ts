@@ -1,5 +1,5 @@
 /** The limits of the zoom. 1 is the initial distance. */
-export const ZOOM = { min: 0.8, max: 1.25 };
+export const ZOOM = { min: 0.5, max: 1.25 };
 
 /** Pixels in one line of a mouse wheel, for browsers that count lines. */
 const LINE = 33;
