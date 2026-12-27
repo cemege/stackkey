@@ -325,8 +325,7 @@ pub enum LightsError {
 pub fn request_lights(request: LightRequest) -> Result<Lights, LightsError> {
     // Refuses incorrect options before the keyboard changes.
     request.data()?;
-    check(connected())?;
-    let Pad(device) = Pad::open()?.ok_or(LightsError::NotConnected)?;
+    let device = open()?;
     let request = match request {
         LightRequest::On(change) if change.needs_current_effect() => {
             // The firmware tells the effect only while the lights are on.
@@ -338,9 +337,28 @@ pub fn request_lights(request: LightRequest) -> Result<Lights, LightsError> {
     exchange(&device, request.data()?)
 }
 
-/// Sends the data to the keyboard and waits for its answer.
+/// Connects to a pad with a sufficiently new firmware.
+pub(crate) fn open() -> Result<HidDevice, LightsError> {
+    check(connected())?;
+    let Pad(device) = Pad::open()?.ok_or(LightsError::NotConnected)?;
+    Ok(device)
+}
+
 fn exchange(device: &HidDevice, data: Data) -> Result<Lights, LightsError> {
-    device.write(&report(COMMAND, &data))?;
+    ask(device, COMMAND, &data, |answer| {
+        answer.first_chunk().copied().map(Lights::from_data)
+    })
+}
+
+/// Sends a command to the keyboard and waits for its answer. `read` gets the data of the
+/// answer and returns `None` if it is not correct.
+pub(crate) fn ask<T>(
+    device: &HidDevice,
+    command: u8,
+    data: &[u8],
+    read: impl Fn(&[u8]) -> Option<T>,
+) -> Result<T, LightsError> {
+    device.write(&report(command, data))?;
     let start = Instant::now();
     let mut buffer = [0; REPORT];
     loop {
@@ -351,8 +369,8 @@ fn exchange(device: &HidDevice, data: Data) -> Result<Lights, LightsError> {
         // Zero bytes tell that the time is over.
         let size =
             device.read_timeout(&mut buffer, i32::try_from(rest.as_millis()).unwrap_or(0))?;
-        if let Some(data) = parse(&buffer[..size]) {
-            return Ok(Lights::from_data(data));
+        if let Some(answer) = parse(command, &buffer[..size]).and_then(&read) {
+            return Ok(answer);
         }
     }
 }
@@ -367,10 +385,10 @@ fn check(device: Option<Device>) -> Result<(), LightsError> {
     }
 }
 
-/// Gets the data from an answer. Returns `None` if the report is not such an answer.
-fn parse(answer: &[u8]) -> Option<Data> {
-    let rest = answer.strip_prefix(&[COMMAND])?;
-    rest.strip_prefix(COMMAND_TEXT)?.first_chunk().copied()
+/// Gets the data from an answer. Returns `None` if the report is the answer to a different
+/// command.
+fn parse(command: u8, answer: &[u8]) -> Option<&[u8]> {
+    answer.strip_prefix(&[command])?.strip_prefix(COMMAND_TEXT)
 }
 
 #[cfg(test)]
@@ -563,12 +581,12 @@ mod tests {
             ),
         ] {
             let answer = report(COMMAND, &data);
-            let lights = parse(&answer[1..]).map(Lights::from_data).unwrap();
+            let data = parse(COMMAND, &answer[1..]).unwrap();
+            let lights = Lights::from_data(*data.first_chunk().unwrap());
             assert_eq!(serde_json::to_value(lights).unwrap(), expected);
         }
-        assert_eq!(parse(&report(COMMAND - 1, &[0; 7])[1..]), None);
-        assert_eq!(parse(&[]), None);
-        assert_eq!(parse(b"\x04StackKey\0\0"), None);
+        assert_eq!(parse(COMMAND, &report(COMMAND - 1, &[0; 7])[1..]), None);
+        assert_eq!(parse(COMMAND, &[]), None);
     }
 
     #[test]
@@ -596,7 +614,7 @@ mod tests {
     fn the_firmware_has_the_same_numbers() {
         let keymap = include_str!("../../../firmware/keymap.c").replace("\r\n", "\n");
         assert_eq!(COMMAND, crate::Command::AppStops as u8 + 1);
-        assert!(keymap.contains("COMMAND_APP_STOPS, COMMAND_LIGHTS }"));
+        assert!(keymap.contains("COMMAND_APP_STOPS, COMMAND_LIGHTS, "));
         assert!(keymap.contains(
             "{ CHANGES, POWER, EFFECT, HUE, SATURATION, BRIGHTNESS, VARIANT, LIGHT_DATA_SIZE }"
         ));

@@ -13,6 +13,7 @@
     "allow-pick-path",
     "allow-change-settings",
     "allow-request-lights",
+    "allow-read-light-colors",
     "allow-take-setup-request",
     "allow-open-firmware-folder",
     "allow-start-flash",
