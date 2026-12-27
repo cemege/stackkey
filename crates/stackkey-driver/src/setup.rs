@@ -366,9 +366,7 @@ mod tests {
     struct FakeDevice(DeviceSet, SP_DEVINFO_DATA);
 
     impl FakeDevice {
-        fn new() -> Self {
-            // A new USB device also has no class before it gets a driver.
-            let class = GUID::default();
+        fn new(class: GUID) -> Self {
             // SAFETY: the pointers can be null.
             let set = unsafe { SetupDiCreateDeviceInfoList(ptr::null(), ptr::null_mut()) };
             assert_ne!(set, INVALID_HANDLE_VALUE as HDEVINFO);
@@ -442,15 +440,21 @@ mod tests {
         assert!(matches!(result, Err(InstallError::NoDevice)), "{result:?}");
     }
 
+    /// Selects the driver for a device of the given class.
+    fn check(class: GUID) {
+        let device = FakeDevice::new(class);
+        assert_eq!(device.service(), "");
+        let result = bind_all("ROOT", TEST_ID);
+        assert!(result.is_ok(), "{result:?}");
+        assert!(device.service().eq_ignore_ascii_case("WinUSB"));
+    }
+
     #[test]
     #[ignore = "needs administrator rights and changes the devices of the computer"]
     fn windows_connects_its_own_driver() {
-        let device = FakeDevice::new();
-        assert_eq!(device.service(), "");
-        // The device has no hardware. Thus only the last step, the restart, can fail.
-        let result = bind_all("ROOT", TEST_ID);
-        println!("{result:?}");
-        assert!(device.service().eq_ignore_ascii_case("WinUSB"));
-        result.unwrap();
+        // A new USB device has no class before it gets a driver.
+        check(GUID::default());
+        // A different driver gave its class to the device. This is the class "Ports".
+        check(GUID::from_u128(0x4d36e978_e325_11ce_bfc1_08002be10318));
     }
 }

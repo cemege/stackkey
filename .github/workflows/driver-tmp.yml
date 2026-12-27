@@ -1,0 +1,12 @@
+name: driver-tmp
+on:
+  push:
+    branches: [fix/driver-class]
+permissions:
+  contents: read
+jobs:
+  driver:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo test -p stackkey-driver -- --include-ignored --nocapture
