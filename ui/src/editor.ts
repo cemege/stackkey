@@ -85,8 +85,10 @@ export class Editor {
   taskEnded(key: PadKey, scripts: ScriptReport[]): void {
     clearTimeout(this.#stopTimer);
     this.#reports.set(key, scripts);
-    if (this.#key === key) this.#showReports();
     this.#setRunning(false);
+    if (this.#key !== key) return;
+    this.#showReports();
+    this.element.querySelector(".report:not(:empty)")?.scrollIntoView({ block: "nearest" });
   }
 
   #setRunning(running: boolean): void {
@@ -299,7 +301,7 @@ export class Editor {
     language.onchange = () => change({ language: language.value as ScriptLanguage });
 
     const source = h("textarea", {
-      className: "source", value: step.source, rows: 10, wrap: "off", spellcheck: false, autocapitalize: "off",
+      className: "source", value: step.source, rows: 8, wrap: "off", spellcheck: false, autocapitalize: "off",
       placeholder: t("field.script"), aria: { label: t("field.script") },
     });
     source.oninput = () => change({ source: source.value });
@@ -320,9 +322,9 @@ export class Editor {
       { className: "stack script" },
       language,
       source,
+      h("div", { className: "report" }),
       h("div", { className: "inline" }, t("field.scriptLimit"), limit, t("field.seconds")),
       h("small", {}, t("field.scriptWarning")),
-      h("div", { className: "report" }),
     );
   }
 

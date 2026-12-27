@@ -220,7 +220,12 @@ mod tests {
         for error in errors {
             let text = language.step_error(&error);
             assert!(!text.contains("error."), "{error:?}: {text}");
-            assert!(!text.contains(" script."), "{error:?}: {text}");
+            // A key without a text shows as the key, such as "script.python".
+            let mut after_script = text.split("script.").skip(1);
+            assert!(
+                after_script.all(|rest| !rest.starts_with(char::is_alphanumeric)),
+                "{error:?}: {text}"
+            );
             assert!(!text.contains('{'), "{error:?}: {text}");
         }
     }
