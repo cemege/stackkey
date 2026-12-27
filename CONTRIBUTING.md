@@ -61,6 +61,10 @@ Obey ASD-STE100 (Simplified Technical English):
 - Start a branch from `main`. Give it a short name, such as `fix/tray-icon` or `docs/setup`.
 - Make one change in one pull request.
 - Make sure that CI passes on Windows and macOS. GitHub blocks the merge until it does.
+- Do not commit secrets or personal data. The `secret scan` check examines each pull request.
+  To run the scan on your computer, install [gitleaks](https://github.com/gitleaks/gitleaks)
+  and run `gitleaks git --redact --verbose`.
+- Add tests for new behavior. For a fix, add a test that fails without the fix.
 - Write the title as an instruction, such as "Keep the window position after a restart".
   GitHub squashes each pull request into one commit. The title becomes the commit message and
   a line in the release notes.
