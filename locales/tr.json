@@ -115,12 +115,13 @@
   "approval.new": "Yeni görev: {name}",
   "approval.current": "Şu anki görev: {name}",
   "approval.empty": "Tuş hiçbir şey yapmaz.",
+  "approval.draft": "Bu tuşta kaydetmediğin değişiklikler var. Yeni görevi onaylarsan silinirler.",
   "approval.approve": "Onayla ve kaydet",
   "approval.reject": "Reddet",
   "approval.later": "Sonra karar ver",
 
   "agent.title": "Yapay zekâ agent'ı kullan",
-  "agent.intro": "Terminal kullanabilen bir agent senin için görev hazırlayabilir. Ona bu metni ver. StackKey bir değişikliği kaydetmeden önce sana sorar.",
+  "agent.intro": "Terminal kullanabilen bir agent senin için görev hazırlayabilir. Ona bu metni ver. Agent görevlerini, içlerindeki metinler dahil okuyabilir. StackKey bir değişikliği kaydetmeden önce sana sorar.",
   "agent.prompt": "Klavyemin üç tuşuna görev atamak için StackKey kullanıyorum. Görevleri şu programla okuyabilir ve değişiklik önerebilirsin: {path}. Önce \"guide\" parametresiyle çalıştır ve oradaki talimatlara uy.",
   "agent.copy": "Metni kopyala",
   "agent.copied": "Kopyalandı"

@@ -10,13 +10,15 @@ interface Options {
   proposal: Proposal;
   current: Task;
   macos: boolean;
+  /** The key has changes that are not saved. An approval removes them. */
+  draft: boolean;
   answer(decision: Decision): Promise<void>;
   /** The dialog is gone, with an answer or without one. */
   closed(answered: boolean): void;
 }
 
 /** Asks the user about a task that a different program proposes. */
-export function openApproval({ proposal, current, macos, answer, closed }: Options): void {
+export function openApproval({ proposal, current, macos, draft, answer, closed }: Options): void {
   const { key, task } = proposal;
   const problem = h("p", { className: "status failed", role: "status" });
   const reject = h("button", { type: "button" }, t("approval.reject"));
@@ -54,6 +56,7 @@ export function openApproval({ proposal, current, macos, answer, closed }: Optio
     h("h3", {}, t("approval.new", { name: visible(task.name) })),
     steps(task, macos),
     h("details", {}, h("summary", {}, t("approval.current", { name: visible(current.name) })), steps(current, macos)),
+    draft && h("p", {}, t("approval.draft")),
     problem,
     h("div", { className: "actions" }, reject, approve),
   );
@@ -71,7 +74,7 @@ function steps(task: Task, macos: boolean): HTMLElement {
     "ol",
     {},
     ...task.steps.map((step) =>
-      h("li", {}, h("span", {}, t(`step.${step.type}`)), ...details(step, macos).map((line) => h("code", {}, visible(line)))),
+      h("li", {}, h("span", {}, t(`step.${step.type}`)), ...details(step, macos).map((line) => h("code", {}, line))),
     ),
   );
 }
@@ -82,13 +85,13 @@ export function details(step: Step, macos: boolean): string[] {
     case "shortcut":
       return [chordLabels(step.chord, macos).join(" + ")];
     case "typeText":
-      return [step.text];
+      return [marked(step.text)];
     case "openUrl":
-      return [step.url];
+      return [marked(step.url)];
     case "openPath":
-      return [step.path];
+      return [marked(step.path)];
     case "runProgram":
-      return [step.program, ...step.args];
+      return [step.program, ...step.args].map(marked);
     case "media":
       return [t(`media.${step.key}`)];
     case "wait":
@@ -96,10 +99,16 @@ export function details(step: Step, macos: boolean): string[] {
   }
 }
 
+/** A line end presses Enter and a tab presses Tab. Thus the user must see them. */
+const marked = (text: string): string =>
+  visible(text).replaceAll("\n", "↵\n").replaceAll("\t", "⇥\t");
+
 /**
- * Shows the code of each character that has no picture. Such a character can
- * change the direction of a text or hide a part of it.
+ * Shows the code of each character that has no picture or looks like a space.
+ * Such a character can change the direction of a text or hide a difference.
  */
 export function visible(text: string): string {
-  return text.replace(/[^\P{C}\n\t]|[\u2028\u2029\u115f\u1160\u3164\uffa0]/gu, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`);
+  return text.replace(/[\p{C}\p{Z}\p{Variation_Selector}\u115f\u1160\u2800\u3164\uffa0]/gu, (c) =>
+    " \n\t".includes(c) ? c : `\\u{${c.codePointAt(0)!.toString(16)}}`,
+  );
 }

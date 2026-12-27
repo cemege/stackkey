@@ -65,6 +65,11 @@ export class Editor {
     return this.#drafts.has(key);
   }
 
+  /** Removes the changes that are not saved. Does not draw the panel again. */
+  discardDraft(key: PadKey): void {
+    this.#drafts.delete(key);
+  }
+
   get #task(): Task {
     return this.#drafts.get(this.#key!) ?? this.#saved;
   }

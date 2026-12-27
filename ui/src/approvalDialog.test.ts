@@ -9,9 +9,9 @@ const proposal: Proposal = {
   task: { name: "New", steps: [{ type: "runProgram", program: "/bin/x", args: ["--all"] }] },
 };
 
-function setup(answer = vi.fn(async (_decision: Decision) => {})) {
+function setup(answer = vi.fn(async (_decision: Decision) => {}), draft = false) {
   const closed = vi.fn();
-  openApproval({ proposal, current: { name: "Old", steps: [] }, macos: false, answer, closed });
+  openApproval({ proposal, current: { name: "Old", steps: [] }, macos: false, draft, answer, closed });
   const dialog = document.querySelector("dialog")!;
   const [reject, approve] = dialog.querySelectorAll<HTMLButtonElement>(".actions button");
   return { answer, closed, dialog, reject: reject!, approve: approve! };
@@ -58,4 +58,14 @@ test("the dialog stays open and shows the error if the app cannot save", async (
   await vi.waitFor(() => expect(dialog.querySelector(".failed")!.textContent).toBe("disk full"));
   expect(approve.disabled).toBe(false);
   expect(closed).not.toHaveBeenCalled();
+});
+
+test("the dialog tells the user that an approval removes a draft", () => {
+  const paragraphs = (draft: boolean) => {
+    const { dialog } = setup(undefined, draft);
+    const count = dialog.querySelectorAll("p").length;
+    dialog.remove();
+    return count;
+  };
+  expect(paragraphs(true)).toBe(paragraphs(false) + 1);
 });

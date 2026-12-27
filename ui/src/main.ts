@@ -167,10 +167,12 @@ async function start(): Promise<void> {
       proposal,
       current: state.config[key],
       macos: state.macos,
+      draft: editor.hasDraft(key),
       answer: async (decision) => {
         await api.answer(id, decision);
         if (decision === "rejected") return;
         state.config[key] = task;
+        editor.discardDraft(key);
         if (editor.key === key) editor.open(key, task);
         refresh();
         stage.react(key, "saved");
