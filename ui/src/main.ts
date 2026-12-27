@@ -3,6 +3,7 @@ import { h } from "./dom";
 import { Editor } from "./editor";
 import { openGuide } from "./guide";
 import { LEGEND_FONT } from "./scene/keycap";
+import { loadParts } from "./scene/parts";
 import { Stage } from "./scene/stage";
 import { SwitchSound } from "./sound";
 import { PAD_KEYS, type PadKey } from "./types";
@@ -11,7 +12,11 @@ const CAPTIONS: Record<PadKey, string> = { logo: "SO", c: "C", v: "V" };
 
 async function start(): Promise<void> {
   // The legends are painted with this font, so it has to be there first.
-  const [state] = await Promise.all([api.state(), document.fonts.load(LEGEND_FONT, "CV")]);
+  const [state, parts] = await Promise.all([
+    api.state(),
+    loadParts(),
+    document.fonts.load(LEGEND_FONT, "CV"),
+  ]);
   const ui = document.querySelector<HTMLElement>("#ui")!;
   const sound = new SwitchSound();
 
@@ -27,7 +32,7 @@ async function start(): Promise<void> {
     refresh();
   };
 
-  const stage = new Stage(document.querySelector<HTMLCanvasElement>("#stage")!, { select, press });
+  const stage = new Stage(document.querySelector<HTMLCanvasElement>("#stage")!, parts, { select, press });
   const editor = new Editor(state.macos, {
     save: async (key, task) => {
       await api.save(key, task);

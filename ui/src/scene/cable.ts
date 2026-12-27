@@ -1,4 +1,7 @@
-import { CatmullRomCurve3, Curve, Group, Mesh, MeshPhysicalMaterial, TubeGeometry, Vector3 } from "three";
+import {
+  CatmullRomCurve3, Curve, CylinderGeometry, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial,
+  TubeGeometry, Vector3, type BufferGeometry, type Material,
+} from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 const TURNS = 62;
@@ -7,10 +10,10 @@ const COIL_RADIUS = 0.19;
 /** The path the cable takes away from the port, before it is coiled. */
 const PATH = new CatmullRomCurve3([
   new Vector3(0, 0, 0),
-  new Vector3(0, 0, -0.6),
-  new Vector3(0.1, 0.02, -1.3),
-  new Vector3(0.75, 0.15, -2.4),
-  new Vector3(0.55, 0.4, -3.6),
+  new Vector3(0, 0, -0.8),
+  new Vector3(0.08, 0.02, -1.5),
+  new Vector3(0.7, 0.12, -2.6),
+  new Vector3(0.6, 0.3, -3.7),
   new Vector3(-1, 0.6, -4.4),
   new Vector3(-4, 0.9, -4.7),
   new Vector3(-8, 2, -6),
@@ -40,10 +43,20 @@ class Coil extends Curve<Vector3> {
 export function createCable(color: string): Group {
   const sleeve = new MeshPhysicalMaterial({ color, roughness: 0.55, clearcoat: 0.2, clearcoatRoughness: 0.5 });
   const group = new Group();
-  const plug = new Mesh(new RoundedBoxGeometry(0.44, 0.24, 0.66, 5, 0.09), sleeve);
-  plug.position.z = -0.34;
-  const cord = new Mesh(new TubeGeometry(new Coil(), 2600, 0.052, 8), sleeve);
-  cord.position.z = -0.4;
-  group.add(plug, cord);
+  const metal = new MeshStandardMaterial({ color: "#c3c8cc", metalness: 1, roughness: 0.28 });
+  const add = (geometry: BufferGeometry, material: Material, z: number) => {
+    const mesh = new Mesh(geometry, material);
+    mesh.position.z = z;
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+  };
+  add(new RoundedBoxGeometry(0.42, 0.135, 0.3, 5, 0.06), metal, 0.05);
+  add(new RoundedBoxGeometry(0.56, 0.3, 0.72, 6, 0.07), sleeve, -0.42);
+  // Strain relief: a tapering sleeve with ribs.
+  for (let i = 0; i < 6; i++) {
+    add(new CylinderGeometry(0.105 - i * 0.008, 0.108 - i * 0.008, 0.04, 24).rotateX(Math.PI / 2), sleeve, -0.8 - i * 0.056);
+  }
+  add(new CylinderGeometry(0.06, 0.082, 0.36, 24).rotateX(Math.PI / 2).rotateY(Math.PI), sleeve, -0.94);
+  add(new TubeGeometry(new Coil(), 2600, 0.052, 10), sleeve, -0.4);
   return group;
 }

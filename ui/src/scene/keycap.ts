@@ -1,93 +1,13 @@
 import {
-  BufferGeometry, CanvasTexture, Float32BufferAttribute, Group, Mesh,
-  MeshPhysicalMaterial, SRGBColorSpace,
+  BufferAttribute, CanvasTexture, Color, Group, Mesh, MeshPhysicalMaterial, SRGBColorSpace,
 } from "three";
 import type { PadKey } from "../types";
+import { SWITCH } from "./body";
+import type { Parts } from "./parts";
 
-// One unit is one key pitch, 19.05 mm.
-const BASE = 0.47;
-const TOP = 0.375;
-const HEIGHT = 0.46;
-const DISH = 0.035;
-const AROUND = 96;
-const DISH_RINGS = 14;
-
-/** Point on a rounded square, `t` from 0 to 1 around it. */
-function outline(t: number, half: number, corner: number): [number, number] {
-  const a = t * Math.PI * 2;
-  const c = Math.cos(a);
-  const s = Math.sin(a);
-  const n = corner;
-  const r = half / (Math.abs(c) ** n + Math.abs(s) ** n) ** (1 / n);
-  return [c * r, s * r];
-}
-
-interface Ring {
-  half: number;
-  corner: number;
-  y: number;
-}
-
-/** Walls of an XDA cap: wide foot, soft shoulder, uniform on all sides. */
-const WALL: Ring[] = [
-  { half: BASE - 0.012, corner: 9, y: 0 },
-  { half: BASE, corner: 9, y: 0.012 },
-  { half: BASE - 0.004, corner: 8.5, y: 0.1 },
-  { half: BASE - 0.022, corner: 7.5, y: 0.22 },
-  { half: BASE - 0.045, corner: 6.6, y: 0.33 },
-  { half: BASE - 0.062, corner: 6, y: 0.395 },
-  { half: BASE - 0.075, corner: 5.6, y: 0.428 },
-  { half: TOP + 0.005, corner: 5.2, y: HEIGHT - 0.012 },
-  { half: TOP - 0.012, corner: 5, y: HEIGHT - 0.002 },
-];
-
-const dishHeight = (f: number) => HEIGHT - DISH * (1 - f * f);
-
-function capGeometry(rings: Ring[], close: boolean): BufferGeometry {
-  const position: number[] = [];
-  const uv: number[] = [];
-  const index: number[] = [];
-  for (const ring of rings) {
-    for (let i = 0; i <= AROUND; i++) {
-      const [x, z] = outline(i / AROUND, ring.half, ring.corner);
-      position.push(x, ring.y, z);
-      uv.push(x / (2 * TOP) + 0.5, 0.5 - z / (2 * TOP));
-    }
-  }
-  const row = AROUND + 1;
-  for (let r = 0; r < rings.length - 1; r++) {
-    for (let i = 0; i < AROUND; i++) {
-      const a = r * row + i;
-      index.push(a, a + row, a + 1, a + 1, a + row, a + row + 1);
-    }
-  }
-  if (close) {
-    const centre = position.length / 3;
-    position.push(0, dishHeight(0), 0);
-    uv.push(0.5, 0.5);
-    const last = (rings.length - 1) * row;
-    for (let i = 0; i < AROUND; i++) index.push(last + i, centre, last + i + 1);
-  }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute("position", new Float32BufferAttribute(position, 3));
-  geometry.setAttribute("uv", new Float32BufferAttribute(uv, 2));
-  geometry.setIndex(index);
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-const dishRings = (lift: number, from: number): Ring[] =>
-  Array.from({ length: DISH_RINGS }, (_, i) => {
-    const f = from * (1 - i / DISH_RINGS);
-    return {
-      half: (TOP - 0.012) * f,
-      corner: 2 + 3 * f,
-      y: dishHeight(f) + lift - (f === 1 ? 0.002 : 0),
-    };
-  });
-
-const body = capGeometry([...WALL, ...dishRings(0, 1).slice(1)], true);
-const face = capGeometry(dishRings(0.0015, 0.93), true);
+const CREAM = "#eae1c8";
+/** Half the width of the face the legend is printed on. */
+const FACE = 0.354;
 
 /** Has to be loaded before a legend is painted. */
 export const LEGEND_FONT = "700 1px 'Figtree Variable'";
@@ -97,6 +17,8 @@ function legend(key: PadKey): CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const g = canvas.getContext("2d")!;
+  g.fillStyle = CREAM;
+  g.fillRect(0, 0, size, size);
   g.fillStyle = "#1b1b1e";
   if (key === "logo") {
     drawStack(g, size);
@@ -141,33 +63,87 @@ function drawStack(g: CanvasRenderingContext2D, size: number): void {
   g.restore();
 }
 
-export interface Keycap {
-  group: Group;
-  hit: Mesh;
-  material: MeshPhysicalMaterial;
+/** PBT: matte with a fine grain, and thin enough to let the lights through. */
+function plastic(light: Color, glow: Color, map?: CanvasTexture): MeshPhysicalMaterial {
+  const material = new MeshPhysicalMaterial({
+    color: map ? "#ffffff" : CREAM,
+    map: map ?? null,
+    roughness: 0.62,
+    specularIntensity: 0.6,
+    sheen: 0.2,
+    sheenRoughness: 0.5,
+  });
+  material.emissive = glow;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.ledColor = { value: light };
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 spot;\nvarying vec3 side;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nspot = position;\nside = normal;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+        varying vec3 spot;
+        varying vec3 side;
+        uniform vec3 ledColor;
+        float hash(vec3 p) {
+          p = fract(p * 0.3183099 + 0.1);
+          p *= 17.0;
+          return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+        }
+        float noise(vec3 x) {
+          vec3 i = floor(x), f = fract(x);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
+            mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y),
+            f.z);
+        }`,
+      )
+      .replace(
+        "#include <normal_fragment_maps>",
+        `#include <normal_fragment_maps>
+        vec3 g = spot * 85.0;
+        // The grain fades out before it gets smaller than a pixel.
+        float fine = 1.0 - smoothstep(0.35, 0.9, length(fwidth(g)));
+        if (fine > 0.0) {
+          normal = normalize(normal + 0.16 * fine * (vec3(noise(g), noise(g + 31.7), noise(g + 67.1)) - 0.5));
+        }`,
+      )
+      .replace(
+        "#include <emissivemap_fragment>",
+        `#include <emissivemap_fragment>
+        float under = exp(-7.5 * spot.y) + 0.9 * step(side.y, -0.5);
+        // Light gathers between the caps and at the front, where the lamps are.
+        float reach = 0.35 + 0.65 * abs(side.x) + 0.35 * max(side.z, 0.0);
+        totalEmissiveRadiance += diffuseColor.rgb * ledColor * under * reach * 0.6;`,
+      );
+  };
+  return material;
 }
 
-export function createKeycap(key: PadKey): Keycap {
-  const material = new MeshPhysicalMaterial({
-    color: "#e9dfc4",
-    roughness: 0.66,
-    sheen: 0.25,
-    sheenRoughness: 0.6,
-    emissive: "#000000",
-  });
-  const hit = new Mesh(body, material);
-  hit.userData.key = key;
-  const print = new Mesh(
-    face,
-    new MeshPhysicalMaterial({
-      map: legend(key),
-      transparent: true,
-      roughness: 0.66,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-    }),
-  );
+export interface Keycap {
+  group: Group;
+  /** Colour the cap lights up in by itself. */
+  glow: Color;
+}
+
+export function createKeycap(key: PadKey, parts: Parts, light: Color): Keycap {
+  const uv = parts.face.clone();
+  const position = uv.getAttribute("position");
+  const at = new Float32Array(position.count * 2);
+  for (let i = 0; i < position.count; i++) {
+    at[i * 2] = position.getX(i) / (2 * FACE) + 0.5;
+    at[i * 2 + 1] = 0.5 - position.getZ(i) / (2 * FACE);
+  }
+  uv.setAttribute("uv", new BufferAttribute(at, 2));
+
+  const glow = new Color(0);
+  const stem = new Mesh(parts.stem, new MeshPhysicalMaterial({ color: "#121316", roughness: 0.3 }));
+  // The stem is modelled in place on the case, the cap at its own foot.
+  stem.position.y = -SWITCH;
   const group = new Group();
-  group.add(hit, print);
-  return { group, hit, material };
+  group.add(new Mesh(parts.cap, plastic(light, glow)), new Mesh(uv, plastic(light, glow, legend(key))), stem);
+  for (const mesh of group.children) mesh.castShadow = mesh.receiveShadow = true;
+  return { group, glow };
 }

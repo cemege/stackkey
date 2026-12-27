@@ -46,6 +46,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for development.
 [GPL-3.0-or-later](LICENSE): you may use, change and share StackKey, and versions you
 distribute have to stay open source under the same terms. The [`firmware`](firmware)
 folder is based on QMK and licensed under GPL-2.0-or-later.
+The switch and keycap meshes come from two MIT-licensed projects, credited in
+[`ui/src/assets`](ui/src/assets/README.md).
 
 This is an unofficial project. It is not affiliated with or endorsed by Stack Overflow
 or Drop. Their names and logos belong to them and appear only to depict the product;

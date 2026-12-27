@@ -1,18 +1,19 @@
 import {
-  ACESFilmicToneMapping, AdditiveBlending, Color, DirectionalLight, DoubleSide,
-  Group, HalfFloatType, Mesh, MeshBasicMaterial, PerspectiveCamera, PMREMGenerator,
+  AdditiveBlending, Color, DirectionalLight, DoubleSide,
+  Group, HalfFloatType, Mesh, MeshBasicMaterial, NeutralToneMapping, PCFSoftShadowMap, PerspectiveCamera, PMREMGenerator,
   Quaternion, Raycaster, RingGeometry, Scene, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { PAD_KEYS, type PadKey } from "../types";
-import { createBody, SWITCH } from "./body";
+import { createBody, SWITCH, type Body } from "./body";
 import { createKeycap, type Keycap } from "./keycap";
+import type { Parts } from "./parts";
 import { createSpace } from "./space";
 import { Spring } from "./spring";
+import { createStudio } from "./studio";
 
 /** 3.6 mm of key travel. */
 const TRAVEL = 0.19;
@@ -49,7 +50,7 @@ export class Stage {
   readonly #keys = {} as Record<PadKey, KeyState>;
   readonly #calm = matchMedia("(prefers-reduced-motion: reduce)");
   readonly #handlers: Handlers;
-  readonly #body = createBody();
+  readonly #body: Body;
 
   readonly #spin = new Vector2();
   readonly #shift = new Spring(0, 60, 14);
@@ -62,29 +63,38 @@ export class Stage {
   #drag: { x: number; y: number; moved: boolean; key: PadKey | null } | null = null;
   #time = 0;
   #last = 0;
+  #slow = 0;
   #panel = 0;
 
-  constructor(canvas: HTMLCanvasElement, handlers: Handlers) {
+  constructor(canvas: HTMLCanvasElement, parts: Parts, handlers: Handlers) {
+    this.#body = createBody(parts);
     this.#handlers = handlers;
     this.#renderer = new WebGLRenderer({ canvas, powerPreference: "low-power" });
     const ratio = Math.min(devicePixelRatio, 2);
     this.#renderer.setPixelRatio(ratio);
-    this.#renderer.toneMapping = ACESFilmicToneMapping;
+    this.#renderer.shadowMap.enabled = true;
+    this.#renderer.shadowMap.type = PCFSoftShadowMap;
+    this.#renderer.toneMapping = NeutralToneMapping;
 
     const environment = new PMREMGenerator(this.#renderer);
-    this.#scene.environment = environment.fromScene(new RoomEnvironment(), 0.03).texture;
-    this.#scene.environmentIntensity = 0.32;
+    this.#scene.environment = environment.fromScene(createStudio(), 0.02).texture;
+    this.#scene.environmentIntensity = 0.47;
     environment.dispose();
 
-    const sun = new DirectionalLight("#fff1de", 1.35);
-    sun.position.set(-4, 6, 5);
-    const rim = new DirectionalLight("#6fc7e0", 1.5);
+    const sun = new DirectionalLight("#fff6ea", 1.25);
+    sun.position.set(-3, 7, 3.5);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.radius = 5;
+    sun.shadow.normalBias = 0.02;
+    Object.assign(sun.shadow.camera, { left: -2.6, right: 2.6, top: 2.6, bottom: -2.6, near: 1, far: 16 });
+    const rim = new DirectionalLight("#8fd0e6", 0.7);
     rim.position.set(5, 1.5, -6);
     this.#space = createSpace(ratio);
     this.#scene.add(sun, rim, this.#space.group, this.#pad);
 
     PAD_KEYS.forEach((key, i) => {
-      const cap = createKeycap(key);
+      const cap = createKeycap(key, parts, this.#body.light);
       cap.group.position.set(i - 1, SWITCH, 0);
       this.#pad.add(cap.group);
       this.#keys[key] = {
@@ -234,12 +244,23 @@ export class Stage {
     this.#shift.target = this.#panel * Math.min(0.5, 400 / innerWidth);
   }
 
+  /** Halves the resolution once if the graphics chip keeps missing 40 frames a second. */
+  #easeOff(elapsed: number): void {
+    if (this.#renderer.getPixelRatio() <= 1) return;
+    this.#slow = elapsed > 25 ? this.#slow + 1 : Math.max(0, this.#slow - 1);
+    if (this.#slow < 90) return;
+    this.#renderer.setPixelRatio(1);
+    this.#resize();
+  }
+
   #frame(now: number): void {
     // After a pause (window hidden, laptop asleep) do not try to catch up.
-    const dt = Math.min(0.05, (now - this.#last) / 1000);
+    const elapsed = now - this.#last;
+    const dt = Math.min(0.05, elapsed / 1000);
     this.#last = now;
     if (document.hidden) return;
     this.#time += dt;
+    this.#easeOff(elapsed);
     const calm = this.#calm.matches;
 
     if (this.#home) {
@@ -264,7 +285,7 @@ export class Stage {
       const down = Math.max(-0.12, state.travel.step(dt)) * TRAVEL;
       state.cap.group.position.y = SWITCH + state.lift.step(dt) - down;
       state.heat *= Math.exp(-2.2 * dt);
-      state.cap.material.emissive.copy(state.mood).multiplyScalar(state.heat * 0.7);
+      state.cap.glow.copy(state.mood).multiplyScalar(state.heat * 0.7);
     }
 
     this.#rings = this.#rings.filter((ring) => {
@@ -282,7 +303,7 @@ export class Stage {
 
     this.#space.update(calm ? 0 : this.#time);
     const fit = Math.max(1, 1.35 / this.#camera.aspect);
-    this.#camera.position.set(0, 0.1, (9.4 * fit) / this.#zoom.step(dt));
+    this.#camera.position.set(0, 0.1, (8.7 * fit) / this.#zoom.step(dt));
     this.#camera.setViewOffset(
       innerWidth, innerHeight, (this.#shift.step(dt) * innerWidth) / 2, 0, innerWidth, innerHeight,
     );

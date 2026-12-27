@@ -24,7 +24,8 @@ Erişilebilirlik bölümünden izin gerekir.
 
 [GPL-3.0-or-later](LICENSE): StackKey'i kullanabilir, değiştirebilir ve paylaşabilirsin;
 dağıttığın sürümlerin de aynı koşullarla açık kaynak kalması gerekir. QMK tabanlı
-[`firmware`](firmware) klasörü GPL-2.0-or-later lisanslıdır.
+[`firmware`](firmware) klasörü GPL-2.0-or-later lisanslıdır. Anahtar ve tuş kapağı modelleri MIT lisanslı iki
+projeden alındı; kaynakları [`ui/src/assets`](ui/src/assets/README.md) içinde.
 
 Bu resmi olmayan bir projedir; Stack Overflow veya Drop ile bağı yoktur. Adlar ve
 logolar sahiplerine aittir, yalnızca ürünü göstermek için kullanılır.
