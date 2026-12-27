@@ -1,4 +1,5 @@
 import { api } from "./api";
+import { openApproval } from "./approval";
 import { h } from "./dom";
 import { Editor } from "./editor";
 import { openGuide } from "./guide";
@@ -73,6 +74,7 @@ async function start(): Promise<void> {
       autostart: state.autostart,
       setAutostart: (enabled) => api.setAutostart(enabled),
       openFirmwareFolder: () => api.openFirmwareFolder(),
+      cli: state.cli,
     });
   };
 
@@ -138,6 +140,41 @@ async function start(): Promise<void> {
     hide = window.setTimeout(() => toast.classList.remove("open"), 9000);
   };
 
+  /** Shows the open proposals, one after the other. */
+  let asking = false;
+  const askProposals = async () => {
+    // A new list must not replace the proposal that the user reads now.
+    if (asking) return;
+    asking = true;
+    const proposal = await api.proposals().then(
+      ([first]) => first,
+      (error: unknown) => void complain(String(error)),
+    );
+    if (!proposal) {
+      asking = false;
+      return;
+    }
+    const { id, key, task } = proposal;
+    openApproval({
+      proposal,
+      current: state.config[key],
+      macos: state.macos,
+      answer: async (decision) => {
+        await api.answer(id, decision);
+        if (decision === "rejected") return;
+        state.config[key] = task;
+        if (editor.key === key) editor.open(key, task);
+        refresh();
+        stage.react(key, "saved");
+      },
+      closed: (answered) => {
+        asking = false;
+        // Without an answer, the proposal comes back when the window opens.
+        if (answered) void askProposals();
+      },
+    });
+  };
+
   ui.append(
     h("header", { className: "bar" }, h("h1", {}, "StackKey"), h("div", {}, reset, mute, language, status)),
     dockBar,
@@ -151,6 +188,8 @@ async function start(): Promise<void> {
   refresh();
   if (state.notices.length > 0) complain(state.notices.join("\n"));
 
+  await api.onShown(() => void askProposals());
+  void askProposals();
   await api.onKey(({ key, down }) => {
     press(key, down);
     if (!working) {

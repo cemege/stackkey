@@ -44,6 +44,17 @@ When you close the window, the app continues to run in the tray.
 On macOS, shortcuts and typed text need a permission. Give it in System Settings > Privacy &
 Security > Accessibility.
 
+## Use an AI agent
+
+An AI agent that can use the terminal can make tasks for you. Click the keyboard status at
+the top right and copy the text for the agent. Then tell the agent what a key must do, for
+example "the C key must open my project and start the music".
+
+The agent uses `stackkey-cli`, a small program that the installer puts next to the app. It
+can read the tasks and propose a change. It cannot save or run a task. StackKey shows you
+each step, and the change has an effect only after you approve it.
+[The guide for agents](crates/stackkey-cli/guide.md) shows the commands and the task format.
+
 ## Building
 
 You need Rust 1.95 or later, Node 22 or later and the
@@ -58,6 +69,9 @@ You need Rust 1.95 or later, Node 22 or later and the
 
 - The app does not connect to the internet.
 - The app starts programs without a shell. It opens only `http` and `https` addresses.
+- An AI agent can only propose a task. StackKey asks you before it saves the task. This is not
+  a protection against a harmful program: a program that runs as your user can also change
+  your files directly.
 - The app keeps your tasks on your computer as plain text. Do not put passwords in them.
 
 ## License

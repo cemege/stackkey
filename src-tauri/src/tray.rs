@@ -1,10 +1,13 @@
 use tauri::{
-    AppHandle, Manager as _, Wry,
+    AppHandle, Emitter as _, Manager as _, Wry,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
 use crate::{language::Language, state::AppState};
+
+/// Tells the window that it is visible again.
+const SHOWN_EVENT: &str = "window-shown";
 
 /// The menu items of the tray icon.
 pub struct TrayMenu {
@@ -63,5 +66,9 @@ pub fn show_window(app: &AppHandle) {
         .and_then(|()| window.set_focus());
     if let Err(error) = shown {
         log::warn!("cannot show the window: {error}");
+    }
+    // The command line for agents starts the app again after each proposal.
+    if let Err(error) = app.emit(SHOWN_EVENT, ()) {
+        log::warn!("cannot tell the window to read the proposals: {error}");
     }
 }

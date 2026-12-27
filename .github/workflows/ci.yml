@@ -61,6 +61,10 @@ jobs:
           $app = Start-Process "$env:LOCALAPPDATA\StackKey\stackkey.exe" -PassThru
           Start-Sleep 10
           if ($app.HasExited) { throw "The app exited with $($app.ExitCode)" }
+          $cli = "$env:LOCALAPPDATA\StackKey\stackkey-cli.exe"
+          & $cli show c | & $cli propose c --file - --wait 0
+          if ($LASTEXITCODE -ne 4) { throw "The command line exited with $LASTEXITCODE" }
+          & $cli show
           Stop-Process $app
       - name: Open the disk image and start the app (macOS)
         if: runner.os == 'macOS'
@@ -71,9 +75,14 @@ jobs:
           hdiutil detach /tmp/stackkey
           codesign --verify --deep --strict --verbose=2 /Applications/StackKey.app
           test -s /Applications/StackKey.app/Contents/Resources/licenses/rust-packages.txt
+          cli=/Applications/StackKey.app/Contents/MacOS/stackkey-cli
           lipo /Applications/StackKey.app/Contents/MacOS/stackkey -verify_arch arm64 x86_64
+          lipo "$cli" -verify_arch arm64 x86_64
           open /Applications/StackKey.app
           sleep 10
+          code=0
+          "$cli" show c | "$cli" propose c --file - --wait 0 || code=$?
+          test "$code" = 4
           pkill -x stackkey
       - uses: actions/upload-artifact@v7
         with:

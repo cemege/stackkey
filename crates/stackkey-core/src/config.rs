@@ -1,3 +1,5 @@
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 
 use crate::{Chord, KeyName, Modifier, Step, Task, ValidationError};
@@ -17,6 +19,17 @@ pub enum PadKey {
 impl PadKey {
     /// All keys, from left to right.
     pub const ALL: [Self; 3] = [Self::Logo, Self::C, Self::V];
+}
+
+/// Writes the name that the settings file uses.
+impl fmt::Display for PadKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Logo => "logo",
+            Self::C => "c",
+            Self::V => "v",
+        })
+    }
 }
 
 /// All settings of the user.

@@ -29,6 +29,7 @@
   "error.closing": "The app closes now.",
   "error.unreadablePath": "StackKey cannot read this file path.",
   "error.start": "StackKey cannot start: {error}",
+  "error.oldProposal": "This proposal is not open now. Close this window and look again.",
 
   "stage.label": "3D model of the keyboard with three keys. Drag to turn it. Click a key to edit it.",
   "status.ready": "Keyboard connected",
@@ -93,5 +94,20 @@
   "guide.step4": "If the lights come on, keep the cable connected. Push the reset button through the small hole below the keyboard with a paper clip.",
   "guide.step5": "When QMK Toolbox shows the device, click Flash. When the flash is complete, disconnect the cable and connect it again.",
   "guide.openFolder": "Open the firmware folder",
-  "guide.autostart": "Start in the background when the computer starts"
+  "guide.autostart": "Start in the background when the computer starts",
+
+  "approval.title": "{key}: new task",
+  "approval.intro": "A different program, for example your AI agent, wants to change this key. Read all steps. Approve the task only if you asked for it and you know what each step does.",
+  "approval.new": "New task: {name}",
+  "approval.current": "Current task: {name}",
+  "approval.empty": "The key does nothing.",
+  "approval.approve": "Approve and save",
+  "approval.reject": "Reject",
+  "approval.later": "Decide later",
+
+  "agent.title": "Use an AI agent",
+  "agent.intro": "An AI agent that can use the terminal can make tasks for you. Give it this text. StackKey asks you before it saves a change.",
+  "agent.prompt": "I use StackKey to give tasks to the three keys of my keyboard. You can read the tasks and propose changes with this program: {path}. Run it with the argument \"guide\" first and obey the instructions.",
+  "agent.copy": "Copy the text",
+  "agent.copied": "Copied"
 }

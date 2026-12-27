@@ -1,8 +1,10 @@
 // The Tauri macro gives the arguments by value.
 #![expect(clippy::needless_pass_by_value, reason = "required by tauri::command")]
 
+use std::env;
+
 use serde::Serialize;
-use stackkey_core::{Config, PadKey, Task};
+use stackkey_core::{Config, Decision, PadKey, Proposal, Task};
 use tauri::{AppHandle, Manager as _, State};
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_dialog::DialogExt as _;
@@ -23,6 +25,8 @@ pub struct Snapshot {
     autostart: bool,
     device: Option<Device>,
     macos: bool,
+    /// The path of the command line for AI agents.
+    cli: Option<String>,
 }
 
 #[tauri::command(async)]
@@ -33,7 +37,15 @@ pub fn get_state(app: AppHandle, state: State<'_, AppState>) -> Snapshot {
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
         device: device::connected(),
         macos: cfg!(target_os = "macos"),
+        cli: cli_path(),
     }
+}
+
+/// The installer puts the command line next to the app.
+fn cli_path() -> Option<String> {
+    let name = format!("stackkey-cli{}", env::consts::EXE_SUFFIX);
+    let path = env::current_exe().ok()?.with_file_name(name);
+    path.is_file().then(|| path.display().to_string())
 }
 
 #[tauri::command(async)]
@@ -95,4 +107,21 @@ pub fn open_firmware_folder(app: AppHandle) -> Result<(), String> {
         .join("firmware");
     firmware::export(&directory).map_err(|error| error.to_string())?;
     open::that_detached(directory).map_err(|error| error.to_string())
+}
+
+/// Returns the proposals of other programs that wait for an answer.
+#[tauri::command(async)]
+pub fn show_proposals(state: State<'_, AppState>) -> Vec<Proposal> {
+    state.show_proposals()
+}
+
+/// Approves or rejects a proposal. The window sends only its identifier, thus
+/// the app saves the same task that it gave to the window.
+#[tauri::command(async)]
+pub fn answer_proposal(
+    state: State<'_, AppState>,
+    id: &str,
+    decision: Decision,
+) -> Result<(), String> {
+    state.answer_proposal(id, decision)
 }

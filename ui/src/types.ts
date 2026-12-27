@@ -41,7 +41,17 @@ export interface Snapshot {
   autostart: boolean;
   device: Device | null;
   macos: boolean;
+  /** The path of the command line for AI agents. */
+  cli: string | null;
 }
+
+/** A task that a different program proposes for a key. */
+export interface Proposal {
+  id: string;
+  key: PadKey;
+  task: Task;
+}
+export type Decision = "approved" | "rejected";
 
 export interface KeyEvent {
   key: PadKey;

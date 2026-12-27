@@ -1,0 +1,22 @@
+[package]
+name = "stackkey-cli"
+description = "Command line for AI agents: shows the tasks and proposes changes"
+version.workspace = true
+license = "GPL-3.0-or-later"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+clap = { version = "4.6", features = ["derive"] }
+dirs = "6"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+stackkey-core = { path = "../stackkey-core" }
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

@@ -6,6 +6,7 @@ Desktop app that gives a task to each of the three keys of the Drop + Stack Over
 ## Layout
 
 - `crates/stackkey-core`: task model, validation, storage, order of execution. It does not call the operating system.
+- `crates/stackkey-cli`: command line for AI agents. `src-tauri/src/bin` starts it, so that Tauri packs it.
 - `src-tauri`: window, tray, global shortcuts, synthetic input, USB device list.
 - `ui`: 3D scene and task editor.
 - `locales`: all text that the user sees, one JSON file for each language.
@@ -27,6 +28,8 @@ Read `docs/rust-guidelines.md` before you write Rust. After a change:
 - Do not write text for the user in code. Add a key to each file in `locales`, and get it with
   `t()` in TypeScript or `language.rs` in Rust. English is the default language.
 - Add a new permission for the window to `build.rs` and to `capabilities/main.json`.
+- `stackkey-cli` can read tasks and propose them (`proposal.rs`). It must not save or run a task.
+- If you change a step, also change `crates/stackkey-cli/guide.md` and `details()` in `ui/src/approval.ts`.
 - The window can start a saved task. It must not send steps to run.
 - Do not push to `main`. Work on a branch and open a pull request. Its title becomes the commit.
 - Write all English text in ASD-STE100. `CONTRIBUTING.md` has the language, pull request and

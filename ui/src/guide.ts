@@ -7,6 +7,8 @@ interface Options {
   autostart: boolean;
   setAutostart(enabled: boolean): Promise<void>;
   openFirmwareFolder(): Promise<void>;
+  /** The path of the command line for AI agents. */
+  cli: string | null;
 }
 
 /** Shows the instructions for the keyboard setup. */
@@ -53,10 +55,26 @@ export function openGuide(options: Options): void {
     folder,
     problem,
     h("div", { className: "setting" }, h("label", { htmlFor: "autostart" }, t("guide.autostart")), autostart),
+    options.cli !== null && agentHelp(options.cli),
   );
   close.onclick = () => dialog.close();
   dialog.onclick = (e) => e.target === dialog && dialog.close();
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
   dialog.showModal();
+}
+
+/** The text that the user gives to an AI agent. */
+function agentHelp(cli: string): HTMLElement {
+  const text = h("textarea", { readOnly: true, rows: 3, value: t("agent.prompt", { path: cli }), aria: { label: t("agent.title") } });
+  const copy = h("button", { type: "button" }, t("agent.copy"));
+  copy.onclick = () => {
+    // If the clipboard is not available, the user can copy the selected text.
+    text.select();
+    navigator.clipboard?.writeText(text.value).then(
+      () => (copy.textContent = t("agent.copied")),
+      () => {},
+    );
+  };
+  return h("section", { className: "stack" }, h("h3", {}, t("agent.title")), h("p", {}, t("agent.intro")), text, copy);
 }

@@ -12,6 +12,8 @@
     "allow-pick-path",
     "allow-set-autostart",
     "allow-set-language",
-    "allow-open-firmware-folder"
+    "allow-open-firmware-folder",
+    "allow-show-proposals",
+    "allow-answer-proposal"
   ]
 }
