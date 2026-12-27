@@ -1,0 +1,17 @@
+[package]
+name = "stackkey-script"
+description = "Runs the script of a StackKey step and collects its output"
+version.workspace = true
+license = "GPL-3.0-or-later"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+process-wrap = { version = "11.1", default-features = false, features = ["std", "creation-flags", "job-object", "process-group"] }
+stackkey-core = { path = "../stackkey-core" }
+tempfile = "3"
+thiserror = "2"
+
+[lints]
+workspace = true

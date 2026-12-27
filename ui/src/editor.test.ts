@@ -14,6 +14,7 @@ function setup() {
   const handlers = {
     save: vi.fn(async (_key: string, _task: Task) => {}),
     run: vi.fn(),
+    stop: vi.fn(),
     pickPath: vi.fn(async (): Promise<string | null> => null),
     close: vi.fn(),
     changed: vi.fn(),
@@ -60,14 +61,14 @@ test("a new panel has nothing to save, and the saved task can be tested", () => 
   expect(testButton().disabled).toBe(false);
 });
 
-test("a change can be saved but not tested, and a change back removes the draft", () => {
+test("a change can be saved or tested, and a change back removes the draft", () => {
   const { editor, type, saveButton, testButton } = setup();
   editor.open("c", task("Copy", wait(100)));
 
   type("#task-name", "Copy all");
   expect(editor.hasDraft("c")).toBe(true);
   expect(saveButton().disabled).toBe(false);
-  expect(testButton().disabled).toBe(true);
+  expect(testButton().disabled).toBe(false);
 
   type("#task-name", "Copy");
   expect(editor.hasDraft("c")).toBe(false);

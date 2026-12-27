@@ -6,6 +6,8 @@ export interface Api {
   state(): Promise<Snapshot>;
   save(key: PadKey, task: Task): Promise<void>;
   run(key: PadKey): Promise<void>;
+  /** Stops the task that runs now. */
+  stop(): Promise<void>;
   pickPath(): Promise<string | null>;
   setAutostart(enabled: boolean): Promise<void>;
   setLanguage(tag: string): Promise<void>;
@@ -18,6 +20,7 @@ const desktop: Api = {
   state: () => invoke("get_state"),
   save: (key, task) => invoke("save_task", { key, task }),
   run: (key) => invoke("run_key", { key }),
+  stop: () => invoke("stop_task"),
   pickPath: () => invoke("pick_path"),
   setAutostart: (enabled) => invoke("set_autostart", { enabled }),
   setLanguage: (tag) => invoke("set_language", { tag }),
@@ -55,8 +58,12 @@ function preview(): Api {
     },
     run: async (key) => {
       task({ status: "started", key });
-      setTimeout(() => task({ status: "done", key }), 300);
+      const scripts = config[key].steps
+        .filter((step) => step.type === "runScript")
+        .map(() => ({ stdout: "Sample output. A browser does not run scripts.\n", stderr: "", cut: false }));
+      setTimeout(() => task({ status: "done", key, scripts }), 300);
     },
+    stop: async () => {},
     pickPath: async () => "C:\\Program Files\\Example\\example.exe",
     setAutostart: async () => {},
     setLanguage: async () => {},

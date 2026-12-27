@@ -23,7 +23,11 @@ tauri-plugin-global-shortcut = "2.4"
 tauri-plugin-single-instance = "2.5"
 thiserror = "2"
 stackkey-core = { path = "../crates/stackkey-core" }
+stackkey-script = { path = "../crates/stackkey-script" }
 serde_json = "1.0.157"
+
+[dev-dependencies]
+tempfile = "3"
 
 [lints]
 workspace = true

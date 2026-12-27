@@ -55,6 +55,7 @@ async function start(): Promise<void> {
       setTimeout(() => press(key, false), 110);
       void api.run(key);
     },
+    stop: () => void api.stop(),
     pickPath: () => api.pickPath(),
     close: () => {
       const key = editor.key;
@@ -139,6 +140,7 @@ async function start(): Promise<void> {
       dock[key].setAttribute("aria-pressed", String(editor.key === key));
     }
     ui.classList.toggle("editing", editor.key !== null);
+    stage.panelWidth = editor.element.offsetWidth;
   };
 
   const toast = h("p", { className: "toast", role: "alert" });
@@ -171,7 +173,8 @@ async function start(): Promise<void> {
     }
   });
   await api.onTask((event) => {
-    if (event.status === "started") return;
+    if (event.status === "started") return editor.taskStarted();
+    editor.taskEnded(event.key, event.scripts);
     stage.react(event.key, event.status);
     if (event.status === "failed") complain(`${state.config[event.key].name}: ${event.message}`);
   });
