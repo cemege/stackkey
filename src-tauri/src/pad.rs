@@ -65,3 +65,17 @@ pub fn register(app: &AppHandle) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_firmware_sends_the_keys_that_the_app_registers() {
+        let keymap = include_str!("../../firmware/keymap.c");
+        let layout = PadKey::ALL
+            .map(|key| format!("KC_{}", code(key)))
+            .join(", ");
+        assert!(keymap.contains(&format!("LAYOUT({layout})")));
+    }
+}
