@@ -128,6 +128,18 @@ test("a second try after an interruption continues with the same keyboard", asyn
   expect(flash.start.mock.lastCall![0]).toEqual({ model: "v2", layout: "stackkey", confirmed: true });
 });
 
+test("a second try after a driver problem does not ask about the keyboard again", async () => {
+  for (const reason of ["permission", "driver"] as const) {
+    const { flash, install, send, click } = setup();
+    await install();
+    send({ stage: "failed", reason, detail: "" });
+    click("Try again");
+    await vi.waitFor(() => expect(flash.start).toHaveBeenCalledTimes(2));
+    expect(flash.start.mock.lastCall![0].confirmed).toBe(true);
+    document.body.replaceChildren();
+  }
+});
+
 test("each other problem needs a new confirmation", async () => {
   const { flash, install, send, click } = setup();
   await install();
