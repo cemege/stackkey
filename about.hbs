@@ -1,0 +1,18 @@
+StackKey contains the Rust packages below, grouped by licence text. The source code of
+each package is at the address next to it.
+
+The hidapi package includes the HIDAPI library, Copyright 2009 Alan Ott, Signal 11
+Software, used here under GPL-3.0. The Rust standard library is Copyright The Rust Project
+Contributors, under MIT or Apache-2.0: https://github.com/rust-lang/rust
+{{#each licenses}}
+
+================================================================================
+{{{name}}}
+
+{{#each used_by}}
+- {{{crate.name}}} {{{crate.version}}}: https://crates.io/crates/{{{crate.name}}}/{{{crate.version}}}{{#if crate.authors}}
+  by {{#each crate.authors}}{{{this}}}{{#unless @last}}, {{/unless}}{{/each}}{{/if}}
+{{/each}}
+
+{{{text}}}
+{{/each}}

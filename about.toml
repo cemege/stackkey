@@ -1,0 +1,17 @@
+# The Rust packages and licenses that go into src-tauri/licenses/rust-packages.txt.
+targets = ["x86_64-pc-windows-msvc", "aarch64-apple-darwin", "x86_64-apple-darwin"]
+ignore-dev-dependencies = true
+ignore-build-dependencies = true
+private = { ignore = true }
+# You can combine each of these with GPL-3.0-or-later. If a package gives a choice,
+# the first match applies.
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "ISC",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Zlib",
+]
