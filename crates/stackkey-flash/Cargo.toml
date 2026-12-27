@@ -1,0 +1,15 @@
+[package]
+name = "stackkey-flash"
+description = "Writes firmware to the macropad through its USB bootloader"
+version.workspace = true
+license = "GPL-3.0-or-later"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+nusb = "0.2.10"
+thiserror = "2"
+
+[lints]
+workspace = true

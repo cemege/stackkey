@@ -20,3 +20,19 @@ void keyboard_post_init_user(void) {
     rgblight_mode_noeeprom(RGBLIGHT_MODE_RAINBOW_MOOD);
     rgblight_sethsv_noeeprom(0, 255, RGBLIGHT_LIMIT_VAL);
 }
+
+// Commands from the StackKey app, on the "raw HID" interface. `rules.mk` adds this
+// interface, and the app also uses it to know that this firmware is installed.
+// `crates/stackkey-flash/src/link.rs` must have the same values.
+#define COMMAND_BOOTLOADER 0x01
+
+// The keyboard starts its bootloader only after this full text. Thus a command
+// for a different program cannot start it accidentally.
+static const uint8_t BOOTLOADER_TEXT[] PROGMEM = "StackKey";
+
+void raw_hid_receive(uint8_t *data, uint8_t length) {
+    if (length > sizeof(BOOTLOADER_TEXT) && data[0] == COMMAND_BOOTLOADER &&
+        memcmp_P(data + 1, BOOTLOADER_TEXT, sizeof(BOOTLOADER_TEXT)) == 0) {
+        reset_keyboard();
+    }
+}
