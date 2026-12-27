@@ -26,3 +26,6 @@ Read `docs/rust-guidelines.md` before writing Rust. After a change:
 - Text the user sees is Turkish; code, comments and docs are English.
 - A new permission for the window goes into both `build.rs` and `capabilities/main.json`.
 - The window can start a saved task but never hand over steps to run.
+- Do not push to `main`. Work on a branch and open a pull request. Its title becomes the commit.
+- Write all English text in ASD-STE100. `CONTRIBUTING.md` has the language, pull request and
+  version rules.
