@@ -1,4 +1,5 @@
 import { h } from "./dom";
+import { setIcon } from "./icons";
 import { t } from "./language";
 import { COLORS, type Light } from "./light";
 
@@ -55,7 +56,7 @@ export class LightMenu {
   }
 
   translate(): void {
-    this.#button.textContent = t("light.button");
+    setIcon(this.#button, "light", t("light.button"));
     for (const { mode, button } of this.#modes) button.textContent = t(`light.${mode}`);
     for (const { name, button } of this.#swatches) {
       button.title = t(`color.${name}`);

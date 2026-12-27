@@ -58,7 +58,11 @@ kbd {
 .bar > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; pointer-events: auto; }
 .editing .bar { right: 380px; }
 .chip { white-space: nowrap; padding: 6px 13px; border-radius: 99px; background: rgb(17 27 38 / 0.8); font-size: 14px; }
-select.chip { width: auto; padding-right: 9px; }
+.glyph { position: relative; display: grid; place-items: center; width: 35px; height: 35px; padding: 0; border: 1px solid var(--line); }
+.glyph:hover { border-color: var(--soft); }
+.glyph:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.glyph svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.glyph select { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer; }
 .chip:last-child::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; background: var(--accent); }
 .chip.ready::before { background: var(--good); }
 

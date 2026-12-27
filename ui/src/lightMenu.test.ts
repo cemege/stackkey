@@ -71,9 +71,9 @@ test("a click outside or Escape closes the menu", () => {
 
 test("the texts follow the language", () => {
   const { menu, button, swatches } = setup();
-  expect(button.textContent).toBe("Light");
+  expect(button.title).toBe("Light");
   setLanguage("tr");
   menu.translate();
-  expect(button.textContent).toBe("Işık");
+  expect(button.title).toBe("Işık");
   expect(swatches[2]!.getAttribute("aria-label")).toBe("Mor");
 });
