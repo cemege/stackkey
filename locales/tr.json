@@ -40,7 +40,7 @@
   "error.start": "StackKey açılamadı: {error}",
   "error.oldProposal": "Bu öneri artık geçerli değil. Bu pencereyi kapatıp yeniden bak.",
 
-  "stage.label": "Üç tuşlu klavyenin 3 boyutlu modeli. Sürükleyerek çevir, kabloyu tutup çek, fare tekerleğiyle yakınlaştır, düzenlemek için bir tuşa tıkla.",
+  "stage.label": "Üç tuşlu klavyenin 3 boyutlu modeli. Sürükleyerek çevir, kabloyu tutup çek, ışıkları söndürmek için fişini çıkar, fare tekerleğiyle yakınlaştır, düzenlemek için bir tuşa tıkla.",
   "status.ready": "Klavye bağlı",
   "status.setup": "Kurulum gerekiyor",
   "status.missing": "Klavye bulunamadı",

@@ -40,7 +40,11 @@ async function start(): Promise<void> {
   };
 
   const light = loadLight();
-  const stage = new Stage(canvas, parts, light, { select, press });
+  const stage = new Stage(canvas, parts, light, {
+    select,
+    press,
+    plug: (connected) => sound.plug(connected),
+  });
   const lightMenu = new LightMenu(light, (changed) => {
     stage.setLight(changed);
     saveLight(changed);

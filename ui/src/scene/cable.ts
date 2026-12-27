@@ -1,9 +1,10 @@
 import {
   CatmullRomCurve3, Curve, CylinderGeometry, Float32BufferAttribute, Group, Mesh, MeshDepthMaterial,
-  MeshPhysicalMaterial, MeshStandardMaterial, Ray, RGBADepthPacking, TubeGeometry, Vector3,
+  MeshPhysicalMaterial, MeshStandardMaterial, Plane, Ray, RGBADepthPacking, TubeGeometry, Vector3,
   type BufferGeometry, type Material,
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { Plug } from "./plug";
 import { NODES, Rope } from "./rope";
 
 const TURNS = 62;
@@ -13,7 +14,9 @@ const SIDES = 10;
 /** The start of the wire, behind the plug. */
 const START = -0.4;
 /** The user can hold only the part of the path that is near the pad. */
-const HOLD = { from: 0.06, to: 0.62, step: 0.004 };
+const HOLD = { from: 0.004, to: 0.62, step: 0.004 };
+/** A hold before this place on the path holds the plug. */
+const PLUG_END = 0.07;
 
 /** The path of the cable from the port, without the coil. */
 const PATH = new CatmullRomCurve3([
@@ -126,29 +129,42 @@ function wire(): BufferGeometry {
 export interface Hold {
   /** The place on the path, from 0 to 1. */
   along: number;
-  /** The distance from the start of the ray. */
-  distance: number;
+  /** The user holds the plug, not the cable. */
+  plug: boolean;
+  /** The point that the user holds, in world coordinates. */
+  point: Vector3;
 }
 
 export interface Cable {
   group: Group;
-  rope: Rope;
+  plug: Plug;
   /** Finds the part of the cable that a ray in world coordinates touches. */
   find(ray: Ray): Hold | null;
-  /** Pulls the held part to a point in world coordinates. */
-  pull(along: number, point: Vector3): void;
+  /** Holds a part of the cable that `find` gave. */
+  grab(hold: Hold): void;
+  /** Pulls the held part to a ray. It moves on a plane with the given normal. */
+  pull(ray: Ray, normal: Vector3): void;
+  release(): void;
+  step(dt: number, damping?: number): void;
 }
 
-/** Makes the coiled USB-C cable. The zero point of the group is the port. */
-export function createCable(color: string): Cable {
+/**
+ * Makes the coiled USB-C cable. The zero point of the group is the port.
+ * `changed` tells if the cable is connected.
+ */
+export function createCable(color: string, changed: (connected: boolean) => void): Cable {
   const sleeve = new MeshPhysicalMaterial({ color, roughness: 0.55, clearcoat: 0.2, clearcoatRoughness: 0.5 });
   const group = new Group();
+  const plugParts = new Group();
+  group.add(plugParts);
   const metal = new MeshStandardMaterial({ color: "#c3c8cc", metalness: 1, roughness: 0.28 });
   const add = (geometry: BufferGeometry, material: Material, z: number) => {
     const mesh = new Mesh(geometry, material);
     mesh.position.z = z;
     mesh.castShadow = mesh.receiveShadow = true;
-    group.add(mesh);
+    // The function `find` finds the plug.
+    mesh.raycast = () => {};
+    plugParts.add(mesh);
   };
   add(new RoundedBoxGeometry(0.42, 0.135, 0.3, 5, 0.06), metal, 0.05);
   add(new RoundedBoxGeometry(0.56, 0.3, 0.72, 6, 0.07), sleeve, -0.42);
@@ -172,10 +188,16 @@ export function createCable(color: string): Cable {
   for (let along = HOLD.from; along <= HOLD.to; along += HOLD.step) {
     points.push({ along, rest: PATH.getPointAt(along) });
   }
+  const plug = new Plug(changed);
   const now = new Vector3();
+  const plane = new Plane();
+  let held: Hold | null = null;
+  /** The position of the held point while the plug is in the port. */
+  const home = new Vector3();
+  const touch = new Vector3();
   return {
     group,
-    rope,
+    plug,
     find(ray) {
       let best: Hold | null = null;
       let nearest = COIL_RADIUS + 0.06;
@@ -184,16 +206,42 @@ export function createCable(color: string): Cable {
         const miss = ray.distanceToPoint(now);
         if (miss >= nearest) continue;
         nearest = miss;
-        best = { along, distance: ray.origin.distanceTo(now) };
+        best = { along, plug: along < PLUG_END, point: now.clone() };
       }
       return best;
     },
-    pull(along, point) {
-      const rest = PATH.getPointAt(along);
-      const offset = line.worldToLocal(now.copy(point)).sub(rest);
+    grab(hold) {
+      held = hold;
+      PATH.getPointAt(hold.along, home);
+      if (!hold.plug) rope.grab(hold.along);
+    },
+    pull(ray, normal) {
+      if (!held) return;
+      // The plug moves on a plane through the port. Thus the user can find the port again.
+      line.localToWorld(now.copy(home));
+      const miss = ray.distanceToPoint(now);
+      plane.setFromNormalAndCoplanarPoint(normal, held.plug ? now : held.point);
+      const point = ray.intersectPlane(plane, touch);
+      if (!point) return;
+      const offset = line.worldToLocal(point).sub(home);
+      if (held.plug) {
+        plug.pull(offset, miss);
+        return;
+      }
       // Keep the cable behind the case.
-      offset.z = Math.min(offset.z, -0.3 - rest.z);
+      offset.z = Math.min(offset.z, -0.3 - home.z);
       rope.pull(offset);
+    },
+    release() {
+      if (held?.plug) plug.release();
+      held = null;
+      rope.release();
+    },
+    step(dt, damping) {
+      plug.step(dt);
+      plugParts.position.copy(plug.offset);
+      rope.start.copy(plug.offset);
+      rope.step(dt, damping);
     },
   };
 }

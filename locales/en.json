@@ -40,7 +40,7 @@
   "error.start": "StackKey cannot start: {error}",
   "error.oldProposal": "This proposal is not open now. Close this window and look again.",
 
-  "stage.label": "3D model of the keyboard with three keys. Drag to turn it. Drag the cable to move it. Use the mouse wheel to zoom. Click a key to edit it.",
+  "stage.label": "3D model of the keyboard with three keys. Drag to turn it. Drag the cable to move it, or pull out its plug to switch off the lights. Use the mouse wheel to zoom. Click a key to edit it.",
   "status.ready": "Keyboard connected",
   "status.setup": "Setup necessary",
   "status.missing": "Keyboard not found",

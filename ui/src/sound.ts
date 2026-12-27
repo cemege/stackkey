@@ -17,6 +17,11 @@ export class SwitchSound {
     this.#hit(330, 3000, 0.2);
   }
 
+  /** Plays the click of the USB plug. */
+  plug(connected: boolean): void {
+    this.#hit(connected ? 150 : 240, connected ? 2600 : 3600, 0.4);
+  }
+
   /** Plays a low tone for the case and short noise for the plastic. */
   #hit(body: number, plastic: number, volume: number): void {
     if (!this.enabled) return;
