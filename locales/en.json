@@ -39,7 +39,7 @@
   "error.unreadablePath": "StackKey cannot read this file path.",
   "error.start": "StackKey cannot start: {error}",
 
-  "stage.label": "3D model of the keyboard with three keys. Drag to turn it. Click a key to edit it.",
+  "stage.label": "3D model of the keyboard with three keys. Drag to turn it. Drag the cable to move it. Use the mouse wheel to zoom. Click a key to edit it.",
   "status.ready": "Keyboard connected",
   "status.setup": "Setup necessary",
   "status.missing": "Keyboard not found",
@@ -60,7 +60,7 @@
   "color.green": "Green",
   "color.white": "White",
   "view.reset": "Reset view",
-  "view.resetHint": "Turn the keyboard to its initial position",
+  "view.resetHint": "Turn the keyboard to its initial position and size",
   "dock.label": "Keys",
 
   "editor.titleLogo": "Stack Overflow key",

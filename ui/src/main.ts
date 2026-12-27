@@ -91,7 +91,7 @@ async function start(): Promise<void> {
     showSound();
   };
   const reset = h("button", { type: "button", className: "chip" });
-  reset.onclick = () => stage.faceFront();
+  reset.onclick = () => stage.resetView();
 
   const dock = {} as Record<PadKey, HTMLButtonElement>;
   const dockBar = h("nav", { className: "dock" });
