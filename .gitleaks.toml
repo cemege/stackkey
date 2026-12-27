@@ -1,0 +1,36 @@
+# Rules for the secret scan in .github/workflows/secrets.yml.
+# To run it on your computer: gitleaks git --redact --verbose
+# The default rules find keys, tokens and passwords. The rules below find personal data.
+title = "StackKey"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "home-folder"
+description = "Path of a home folder. It can contain the name of a person."
+regex = '''(?i)(?:[a-z]:\\{1,2}users\\{1,2}|/users/|/home/)([a-z0-9][\w.-]*)'''
+secretGroup = 1
+
+[[rules]]
+id = "email-address"
+description = "Email address"
+regex = '''(?i)\b[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b'''
+
+  [[rules.allowlists]]
+  description = "Addresses for automatic messages, and icon file names such as 128x128@2x.png"
+  regexes = ['''(?i)noreply''', '''@2x\.png$''']
+
+  [[rules.allowlists]]
+  description = "Git already publishes the addresses of the people who commit"
+  regexTarget = "line"
+  regexes = ['''(?i)^\s*(?:co-authored-by|signed-off-by):''']
+
+  [[rules.allowlists]]
+  description = "License texts contain the addresses of their authors"
+  paths = ['''(^|/)licenses/''', '''(^|/)LICENSE$''']
+
+[[rules]]
+id = "chat-link"
+description = "Link to a private Claude session or project"
+regex = '''claude\.ai/(?:code|chat|project|share)/[\w/?=&-]+'''
