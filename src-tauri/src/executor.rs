@@ -258,4 +258,29 @@ mod tests {
             assert_eq!(script_result(end, &script), result);
         }
     }
+
+    #[test]
+    fn a_letter_does_not_add_shift_to_a_shortcut() {
+        assert_eq!(main_key(KeyName::Character('C')), Key::Unicode('c'));
+        assert_eq!(main_key(KeyName::Character('5')), Key::Unicode('5'));
+    }
+
+    #[test]
+    fn each_function_key_has_its_own_code() {
+        for number in 1..=12 {
+            let key = main_key(KeyName::Function(number));
+            assert_eq!(format!("{key:?}"), format!("F{number}"));
+        }
+    }
+
+    #[test]
+    fn the_primary_modifier_is_command_on_macos_and_control_on_others() {
+        let expected = if cfg!(target_os = "macos") {
+            Key::Meta
+        } else {
+            Key::Control
+        };
+        assert_eq!(modifier(Modifier::Primary), expected);
+        assert_eq!(modifier(Modifier::Control), Key::Control);
+    }
 }

@@ -46,6 +46,42 @@ enum TaskEvent {
     },
 }
 
+/// Does the work of the task thread. The tests have a version that does not
+/// use the operating system.
+trait Host: Send + 'static {
+    /// Runs the task of `key`.
+    fn run(&mut self, key: PadKey) -> Result<(), StepError>;
+    /// Gets the result after the worker is ready for the next key press.
+    fn finish(&mut self, key: PadKey, result: Result<(), StepError>);
+}
+
+/// Runs the saved tasks and tells the window about them.
+struct Desktop {
+    app: AppHandle,
+    executor: DesktopExecutor,
+}
+
+impl Host for Desktop {
+    fn run(&mut self, key: PadKey) -> Result<(), StepError> {
+        let task = self.app.state::<AppState>().task(key);
+        report(&self.app, &TaskEvent::Started { key });
+        run_task(&task, &mut self.executor)
+    }
+
+    fn finish(&mut self, key: PadKey, result: Result<(), StepError>) {
+        let scripts = self.executor.take_reports();
+        let event = match result {
+            Ok(()) => TaskEvent::Done { key, scripts },
+            Err(error) => TaskEvent::Failed {
+                key,
+                message: self.app.state::<AppState>().language().step_error(&error),
+                scripts,
+            },
+        };
+        report(&self.app, &event);
+    }
+}
+
 /// Runs the tasks one after the other in a background thread.
 #[derive(Debug)]
 pub struct Worker {
@@ -57,6 +93,13 @@ pub struct Worker {
 impl Worker {
     /// Starts the background thread.
     pub fn start(app: AppHandle) -> io::Result<Self> {
+        Self::with_host(|stop| Desktop {
+            executor: DesktopExecutor::new(app.clone(), stop),
+            app,
+        })
+    }
+
+    fn with_host<H: Host>(host: impl FnOnce(StopSignal) -> H) -> io::Result<Self> {
         let (queue, requests) = sync_channel::<PadKey>(QUEUE);
         let worker = Self {
             queue,
@@ -64,30 +107,18 @@ impl Worker {
             busy: Arc::default(),
         };
         let (stop, busy) = (worker.stop.clone(), Arc::clone(&worker.busy));
+        let mut host = host(stop.clone());
         thread::Builder::new().name("tasks".into()).spawn(move || {
-            let mut executor = DesktopExecutor::new(app.clone(), stop.clone());
             while let Ok(key) = requests.recv() {
                 stop.clear();
                 busy.store(true, Ordering::SeqCst);
-                let state = app.state::<AppState>();
-                let task = state.task(key);
-                report(&app, &TaskEvent::Started { key });
-                let result = run_task(&task, &mut executor);
-                let scripts = executor.take_reports();
+                let result = host.run(key);
                 if was_stopped(&result) {
                     // The user wants silence: also forget the presses that wait.
                     while requests.try_recv().is_ok() {}
                 }
                 busy.store(false, Ordering::SeqCst);
-                let event = match result {
-                    Ok(()) => TaskEvent::Done { key, scripts },
-                    Err(error) => TaskEvent::Failed {
-                        key,
-                        message: state.language().step_error(&error),
-                        scripts,
-                    },
-                };
-                report(&app, &event);
+                host.finish(key, result);
             }
         })?;
         Ok(worker)
@@ -133,5 +164,150 @@ fn was_stopped(result: &Result<(), StepError>) -> bool {
 fn report(app: &AppHandle, event: &TaskEvent) {
     if let Err(error) = app.emit(TASK_EVENT, event) {
         log::warn!("cannot send the task event to the window: {error}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::{Receiver, Sender, channel};
+
+    use serde_json::json;
+
+    use super::*;
+
+    const LIMIT: Duration = Duration::from_secs(10);
+
+    /// Each task runs until the test ends it or the worker stops it.
+    struct FakeHost {
+        stop: StopSignal,
+        started: Sender<PadKey>,
+        end: Receiver<()>,
+        finished: Sender<(PadKey, bool)>,
+    }
+
+    impl Host for FakeHost {
+        fn run(&mut self, key: PadKey) -> Result<(), StepError> {
+            self.started.send(key).unwrap();
+            while self.end.try_recv().is_err() {
+                if self.stop.wait(Duration::from_millis(1)) {
+                    return Err(StepError::Failed {
+                        number: 1,
+                        error: ActionError::Stopped,
+                    });
+                }
+            }
+            Ok(())
+        }
+
+        fn finish(&mut self, key: PadKey, result: Result<(), StepError>) {
+            // There is no receiver when the test is complete.
+            let _ = self.finished.send((key, result.is_ok()));
+        }
+    }
+
+    struct Test {
+        worker: Worker,
+        started: Receiver<PadKey>,
+        end: Sender<()>,
+        finished: Receiver<(PadKey, bool)>,
+    }
+
+    impl Test {
+        /// Starts a worker that runs the task of the logo key.
+        fn new() -> Self {
+            let (started_sender, started) = channel();
+            let (end, end_receiver) = channel();
+            let (finished_sender, finished) = channel();
+            let worker = Worker::with_host(|stop| FakeHost {
+                stop,
+                started: started_sender,
+                end: end_receiver,
+                finished: finished_sender,
+            })
+            .unwrap();
+            worker.request(PadKey::Logo);
+            assert_eq!(started.recv_timeout(LIMIT), Ok(PadKey::Logo));
+            Self {
+                worker,
+                started,
+                end,
+                finished,
+            }
+        }
+
+        fn next_result(&self) -> (PadKey, bool) {
+            self.finished.recv_timeout(LIMIT).unwrap()
+        }
+    }
+
+    #[test]
+    fn tasks_run_in_sequence_and_a_full_queue_ignores_more_presses() {
+        let test = Test::new();
+        let waiting = [PadKey::C, PadKey::V, PadKey::V, PadKey::C];
+        assert_eq!(waiting.len(), QUEUE);
+        for key in waiting {
+            test.worker.request(key);
+        }
+        test.worker.request(PadKey::Logo);
+        assert!(test.started.try_recv().is_err());
+
+        for key in [PadKey::Logo].into_iter().chain(waiting) {
+            test.end.send(()).unwrap();
+            assert_eq!(test.next_result(), (key, true));
+        }
+        // The next task is this one and not the press that was too much.
+        test.worker.request(PadKey::V);
+        test.end.send(()).unwrap();
+        assert_eq!(test.next_result(), (PadKey::V, true));
+    }
+
+    #[test]
+    fn a_stop_removes_the_tasks_that_wait_but_not_the_later_ones() {
+        let test = Test::new();
+        test.worker.request(PadKey::C);
+        test.worker.request(PadKey::C);
+        test.worker.stop();
+        assert_eq!(test.next_result(), (PadKey::Logo, false));
+
+        test.worker.request(PadKey::V);
+        test.end.send(()).unwrap();
+        assert_eq!(test.next_result(), (PadKey::V, true));
+    }
+
+    #[test]
+    fn close_stops_the_task_and_waits_for_its_end() {
+        let test = Test::new();
+        test.worker.close();
+        assert!(!test.worker.busy.load(Ordering::SeqCst));
+        assert_eq!(test.next_result(), (PadKey::Logo, false));
+    }
+
+    /// The type `TaskEvent` in `ui/src/types.ts` has the same fields.
+    #[test]
+    fn the_window_gets_the_fields_that_it_reads() {
+        let key = PadKey::Logo;
+        let scripts = vec![ScriptReport::default()];
+        let report = json!({ "stdout": "", "stderr": "", "cut": false });
+        let failed = TaskEvent::Failed {
+            key,
+            message: "a".into(),
+            scripts: scripts.clone(),
+        };
+        for (event, expected) in [
+            (
+                TaskEvent::Started { key },
+                json!({ "status": "started", "key": "logo" }),
+            ),
+            (
+                TaskEvent::Done { key, scripts },
+                json!({ "status": "done", "key": "logo", "scripts": [report] }),
+            ),
+            (
+                failed,
+                json!({ "status": "failed", "key": "logo", "message": "a", "scripts": [report] }),
+            ),
+        ] {
+            assert_eq!(serde_json::to_value(event).unwrap(), expected);
+        }
     }
 }
