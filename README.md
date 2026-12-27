@@ -12,9 +12,20 @@ the real ones.
 
 The interface is in Turkish for now. Translations are welcome.
 
+## Installing
+
+Download the file for your system from [Releases](../../releases). The installers are not
+signed with a paid certificate, so both systems warn you the first time.
+
+- **Windows 10 and 11**: run `StackKey_…_x64-setup.exe`. If SmartScreen says "Windows
+  protected your PC", choose **More info**, then **Run anyway**.
+- **macOS 13 and later** (Apple silicon and Intel): open `StackKey_…_universal.dmg` and drag
+  StackKey to Applications. The first launch is blocked. Go to System Settings > Privacy &
+  Security, scroll down and choose **Open Anyway**.
+
 ## Getting started
 
-1. Build the app as described below.
+1. Install the app as described above.
 2. Open it and click the keyboard status at the top right. The steps there put a small
    firmware on the pad, once. Out of the box the pad sends plain Ctrl, C and V, which
    the computer cannot tell apart from your main keyboard.

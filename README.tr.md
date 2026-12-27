@@ -7,9 +7,22 @@ Bir tuşa basınca sırayla birden çok adım çalışabilir: kısayola basmak, 
 uygulama, dosya ya da web sitesi açmak, bir programı parametreyle çalıştırmak, medya
 tuşuna basmak ve beklemek.
 
+## Kurulum
+
+Sistemine uygun dosyayı [Releases](../../releases) sayfasından indir. Kurulum dosyaları
+ücretli bir sertifikayla imzalanmadığı için iki sistem de ilk seferde uyarır.
+
+- **Windows 10 ve 11**: `StackKey_…_x64-setup.exe` dosyasını çalıştır. SmartScreen
+  "Windows kişisel bilgisayarınızı korudu" derse **Ek bilgi**, sonra **Yine de çalıştır** de.
+- **macOS 13 ve sonrası** (Apple silicon ve Intel): `StackKey_…_universal.dmg` dosyasını aç,
+  StackKey'i Uygulamalar'a sürükle. İlk açılış engellenir. Sistem Ayarları > Gizlilik ve
+  Güvenlik bölümünde aşağı in ve **Yine de Aç** de.
+
+Kendin derlemek istersen: [README.md](README.md#building).
+
 ## Başlarken
 
-1. Uygulamayı [README.md](README.md#building) içindeki gibi derle.
+1. Uygulamayı yukarıdaki gibi kur.
 2. Aç ve sağ üstteki klavye durumuna tıkla. Oradaki adımlarla klavyeye bir kez küçük bir
    yazılım yükle. Klavye fabrikadan Ctrl, C ve V gönderir; bilgisayar bunları asıl
    klavyenden ayırt edemez.
