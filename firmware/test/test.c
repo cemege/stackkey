@@ -219,14 +219,15 @@ static void test_bootloader_command(void) {
     CHECK(resets == 1);
 }
 
-// Sends COMMAND_LIGHTS and compares the lights and the answer with the last five values.
+// Sends COMMAND_LIGHTS and compares the lights and the answer with the last values.
 static void expect_lights(int line, const uint8_t *data, lights_t expected, uint8_t effect) {
     uint8_t report[32] = "\x04StackKey";
     memcpy(report + 10, data, LIGHT_DATA_SIZE);
     int before = answers;
     raw_hid_receive(report, sizeof(report));
     uint8_t correct[32] = "\x04StackKey";
-    uint8_t state[]     = {0, expected.on, effect, expected.hue, expected.sat, expected.val};
+    uint8_t variant     = effect ? expected.mode - EFFECTS[effect - 1] : 0;
+    uint8_t state[]     = {0, expected.on, effect, expected.hue, expected.sat, expected.val, variant};
     memcpy(correct + 10, state, sizeof(state));
     if (answers != before + 1 || memcmp(&lights, &expected, sizeof(lights)) != 0 || memcmp(answer, correct, sizeof(answer)) != 0) {
         printf("line %d failed: on %d, mode %d, color %d %d %d, effect %d\n", line, lights.on, lights.mode, lights.hue, lights.sat, lights.val, answer[12]);
@@ -257,9 +258,19 @@ static void test_lights_from_the_computer(void) {
     // An effect that does not exist changes nothing.
     EXPECT_LIGHTS(DATA(CHANGE_EFFECT, 0, 0), 2, true, RGBLIGHT_MODE_BREATHING, 40, 50, 60);
     EXPECT_LIGHTS(DATA(CHANGE_EFFECT, 0, sizeof(EFFECTS) + 1), 2, true, RGBLIGHT_MODE_BREATHING, 40, 50, 60);
+    // The effects and their variants are all QMK modes, in sequence.
+    uint8_t mode = 1;
     for (uint8_t effect = 1; effect <= sizeof(EFFECTS); effect++) {
-        EXPECT_LIGHTS(DATA(CHANGE_EFFECT, 0, effect), effect, true, EFFECTS[effect - 1], 40, 50, 60);
+        uint8_t end = effect < sizeof(EFFECTS) ? EFFECTS[effect] : RGBLIGHT_MODES + 1;
+        uint8_t variant = 0;
+        for (; mode < end; mode++, variant++) {
+            EXPECT_LIGHTS(DATA(CHANGE_EFFECT, 0, effect, 0, 0, 0, variant), effect, true, mode, 40, 50, 60);
+        }
+        // There are no more variants.
+        EXPECT_LIGHTS(DATA(CHANGE_EFFECT, 0, effect, 0, 0, 0, variant), effect, true, mode - 1, 40, 50, 60);
+        EXPECT_LIGHTS(DATA(CHANGE_EFFECT, 0, effect, 0, 0, 0, 255), effect, true, mode - 1, 40, 50, 60);
     }
+    CHECK(mode == 43);
     // Other commands get no answer.
     int before = answers;
     command(COMMAND_APP_RUNS), command(COMMAND_APP_STOPS);

@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Flash } from "./flash";
+import { EFFECTS, defaults, type LightChange, type LightRequest, type Lights } from "./keyboardLights";
 import type { Decision, FlashEvent, KeyEvent, PadKey, Proposal, Settings, Snapshot, Task, TaskEvent } from "./types";
 
 export interface Api {
@@ -11,6 +12,8 @@ export interface Api {
   stop(): Promise<void>;
   pickPath(): Promise<string | null>;
   changeSettings(change: Partial<Settings>): Promise<void>;
+  /** Reads or changes the lights of the keyboard. Fails with a `LightsProblem`. */
+  requestLights(request: LightRequest): Promise<Lights>;
   /** Tells one time if a different program asked for the keyboard setup. */
   takeSetupRequest(): Promise<boolean>;
   openFirmwareFolder(): Promise<void>;
@@ -31,6 +34,7 @@ const desktop: Api = {
   stop: () => invoke("stop_task"),
   pickPath: () => invoke("pick_path"),
   changeSettings: (change) => invoke("change_settings", { change }),
+  requestLights: (request) => invoke("request_lights", { request }),
   takeSetupRequest: () => invoke("take_setup_request"),
   openFirmwareFolder: () => invoke("open_firmware_folder"),
   flash: {
@@ -97,6 +101,17 @@ function previewFlash(): Flash {
   };
 }
 
+/** Keeps the lights in the memory, without a keyboard. */
+function previewLights(): Api["requestLights"] {
+  let on = true;
+  let light: LightChange = { ...defaults(EFFECTS[4]!), color: "ff0000", brightness: 60 };
+  return async (request) => {
+    if (request !== "read") on = request !== "off";
+    if (typeof request === "object") light = request.on.effect ? request.on : { ...light, ...request.on };
+    return on ? { power: "on", ...light } : { power: "off" };
+  };
+}
+
 /** Sample data. `npm run dev` shows the page in a browser, without the app. */
 function preview(): Api {
   const chord = (key: string): Task["steps"] => [
@@ -135,6 +150,7 @@ function preview(): Api {
     stop: async () => {},
     pickPath: async () => "C:\\Program Files\\Example\\example.exe",
     changeSettings: async (change) => void Object.assign(settings, change),
+    requestLights: previewLights(),
     takeSetupRequest: async () => false,
     openFirmwareFolder: async () => {},
     flash,

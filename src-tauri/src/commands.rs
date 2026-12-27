@@ -5,7 +5,7 @@ use std::env;
 
 use serde::Serialize;
 use stackkey_core::{Config, Decision, PadKey, Proposal, Settings, SettingsChange, Task};
-use stackkey_device::Device;
+use stackkey_device::{Device, LightRequest, Lights, LightsError};
 use tauri::{AppHandle, Manager as _, State};
 use tauri_plugin_dialog::DialogExt as _;
 
@@ -87,6 +87,36 @@ pub fn change_settings(app: AppHandle, change: SettingsChange) -> Result<(), Str
     settings::change(&app, change).map(drop)
 }
 
+/// Why the window cannot show or change the lights. It has a text for each of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LightsProblem {
+    NotConnected,
+    NoFirmware,
+    OldFirmware,
+    Failed,
+}
+
+impl From<LightsError> for LightsProblem {
+    fn from(error: LightsError) -> Self {
+        match error {
+            LightsError::NotConnected => Self::NotConnected,
+            LightsError::NoFirmware => Self::NoFirmware,
+            LightsError::OldFirmware => Self::OldFirmware,
+            error => {
+                log::warn!("cannot control the lights: {error}");
+                Self::Failed
+            }
+        }
+    }
+}
+
+/// Reads or changes the lights of the keyboard, and returns them.
+#[tauri::command(async)]
+pub fn request_lights(request: LightRequest) -> Result<Lights, LightsProblem> {
+    stackkey_device::request_lights(request).map_err(LightsProblem::from)
+}
+
 /// Tells one time if another program asked for the keyboard setup.
 #[tauri::command]
 pub fn take_setup_request(state: State<'_, AppState>) -> bool {
@@ -132,4 +162,22 @@ pub fn answer_proposal(
     decision: Decision,
 ) -> Result<(), String> {
     state.answer_proposal(id, decision)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_window_gets_the_cause_of_a_problem_with_the_lights() {
+        for (error, name) in [
+            (LightsError::NotConnected, "notConnected"),
+            (LightsError::NoFirmware, "noFirmware"),
+            (LightsError::OldFirmware, "oldFirmware"),
+            (LightsError::NoAnswer, "failed"),
+        ] {
+            let problem = serde_json::to_value(LightsProblem::from(error)).unwrap();
+            assert_eq!(problem, name);
+        }
+    }
 }

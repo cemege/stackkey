@@ -1,45 +1,88 @@
 use std::str::FromStr;
 
-use clap::{Args, Subcommand, ValueEnum};
+use clap::{
+    Args, Subcommand, ValueEnum,
+    builder::{PossibleValuesParser, TypedValueParser},
+};
 use serde::Serialize;
 use stackkey_core::{Hue, LightMode, ModelLight, SettingsChange};
-use stackkey_device::{Brightness, Color, Device, Effect, LightChange, LightRequest};
+use stackkey_device::{
+    Brightness, Color, Device, Direction, Effect, LightChange, Range, Speed, Style,
+};
 
 #[derive(Debug, Subcommand)]
 pub enum LightsCommand {
     /// Print the lights as JSON
     Show,
+    /// Print all effects and their options as JSON
+    Effects,
     /// Set the lights to off
     Off,
-    /// Set the lights to on, and change the effect, the color or the brightness
-    On {
-        /// The effect. The default is the current one, or `solid` if you give a color
-        #[arg(long)]
-        effect: Option<Effect>,
-        /// The color, such as ff8800. The brightness is a separate option
-        #[arg(long, value_name = "RRGGBB")]
-        color: Option<Color>,
-        /// The brightness from 1 to 100
-        #[arg(long, value_name = "PERCENT")]
-        brightness: Option<Brightness>,
-    },
+    /// Set the lights to on, and change the effect, its options, the color or the brightness
+    On(LightOptions),
 }
 
-impl From<LightsCommand> for LightRequest {
-    fn from(command: LightsCommand) -> Self {
-        match command {
-            LightsCommand::Show => Self::Read,
-            LightsCommand::Off => Self::Off,
-            LightsCommand::On {
-                effect,
-                color,
-                brightness,
-            } => Self::On(LightChange {
-                // Many effects do not show the color. A color without an effect must be visible.
-                effect: effect.or(color.map(|_| Effect::Solid)),
-                color,
-                brightness,
-            }),
+#[derive(Debug, Args)]
+pub struct LightOptions {
+    /// The effect. The default is the current one. A color without other options selects `solid`
+    #[arg(long, value_parser = effect_parser())]
+    effect: Option<Effect>,
+    /// The speed of the effect. 1 is the slowest. The maximum is 3 or 4
+    #[arg(long, value_name = "NUMBER")]
+    speed: Option<Speed>,
+    /// The direction of the effect
+    #[arg(long)]
+    direction: Option<DirectionOption>,
+    /// How many of all colors the effect `gradient` shows, from 1 to 5. 5 is all colors
+    #[arg(long, value_name = "NUMBER")]
+    range: Option<Range>,
+    /// Random colors for the effect `twinkle`
+    #[arg(long)]
+    random_colors: Option<Switch>,
+    /// The color, such as ff8800. The brightness is a separate option
+    #[arg(long, value_name = "RRGGBB")]
+    color: Option<Color>,
+    /// The brightness from 1 to 100
+    #[arg(long, value_name = "PERCENT")]
+    brightness: Option<Brightness>,
+}
+
+/// Shows the names of the effects in the help.
+fn effect_parser() -> impl TypedValueParser<Value = Effect> {
+    PossibleValuesParser::new(Effect::ALL.map(Effect::name)).try_map(|name| name.parse::<Effect>())
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum DirectionOption {
+    Forward,
+    Reverse,
+}
+
+impl From<DirectionOption> for Direction {
+    fn from(option: DirectionOption) -> Self {
+        match option {
+            DirectionOption::Forward => Self::Forward,
+            DirectionOption::Reverse => Self::Reverse,
+        }
+    }
+}
+
+impl From<LightOptions> for LightChange {
+    fn from(options: LightOptions) -> Self {
+        let style = Style {
+            speed: options.speed,
+            direction: options.direction.map(Direction::from),
+            range: options.range,
+            random_colors: options.random_colors.map(Switch::is_on),
+        };
+        // Many effects do not show the color. A color without an effect must be visible.
+        let default = options.color.map(|_| Effect::Solid);
+        let default = default.filter(|_| style == Style::default());
+        Self {
+            effect: options.effect.or(default),
+            style,
+            color: options.color,
+            brightness: options.brightness,
         }
     }
 }
@@ -75,6 +118,12 @@ enum Switch {
     Off,
 }
 
+impl Switch {
+    fn is_on(self) -> bool {
+        self == Self::On
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 struct ModelLightOption(ModelLight);
 
@@ -104,8 +153,8 @@ impl From<SettingsCommand> for SettingsChange {
             SettingsCommand::Show => Self::default(),
             SettingsCommand::Set(options) => Self {
                 language: options.language,
-                autostart: options.autostart.map(|switch| switch == Switch::On),
-                sound: options.sound.map(|switch| switch == Switch::On),
+                autostart: options.autostart.map(Switch::is_on),
+                sound: options.sound.map(Switch::is_on),
                 model_light: options.model_light.map(|light| light.0),
             },
         }

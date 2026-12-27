@@ -28,7 +28,7 @@ use stackkey_core::{
     Answer, Decision, Inbox, Mailbox, PadKey, ProposalError, ProposalStatus, Request, Store,
     StoreError,
 };
-use stackkey_device::{Device, LightRequest, Lights, LightsError};
+use stackkey_device::{Device, Effect, LightRequest, Lights, LightsError};
 use thiserror::Error;
 
 use crate::{
@@ -278,7 +278,16 @@ fn execute(
         }
         Command::Status { id } => report(out, &id, Inbox::new(directory).status(&id)),
         Command::Lights(command) => {
-            print(out, &computer.lights(command.into())?)?;
+            let request = match command {
+                LightsCommand::Effects => {
+                    print(out, &Effect::ALL.map(Effect::features))?;
+                    return Ok(0);
+                }
+                LightsCommand::Show => LightRequest::Read,
+                LightsCommand::Off => LightRequest::Off,
+                LightsCommand::On(options) => LightRequest::On(options.into()),
+            };
+            print(out, &computer.lights(request)?)?;
             Ok(0)
         }
         Command::Run { key, wait } => {
@@ -359,7 +368,7 @@ mod tests {
 
     use clap::CommandFactory as _;
     use stackkey_core::{Config, LightMode, ModelLight, Settings, SettingsChange, Task};
-    use stackkey_device::{Effect, Layout, LightChange, Model};
+    use stackkey_device::{Direction, Layout, LightChange, Model, Style};
 
     use super::*;
 
@@ -703,8 +712,8 @@ mod tests {
                 &["on", "--effect", "rainbow-mood", "--brightness", "40"],
                 LightRequest::On(LightChange {
                     effect: Some(Effect::RainbowMood),
-                    color: None,
                     brightness: Some("40".parse().unwrap()),
+                    ..LightChange::default()
                 }),
             ),
             // A color without an effect must be visible.
@@ -713,7 +722,49 @@ mod tests {
                 LightRequest::On(LightChange {
                     effect: Some(Effect::Solid),
                     color: Some("ff0000".parse().unwrap()),
-                    brightness: None,
+                    ..LightChange::default()
+                }),
+            ),
+            // The options without an effect are for the current effect.
+            (
+                &["on", "--color", "ff0000", "--speed", "2"],
+                LightRequest::On(LightChange {
+                    style: Style {
+                        speed: Some("2".parse().unwrap()),
+                        ..Style::default()
+                    },
+                    color: Some("ff0000".parse().unwrap()),
+                    ..LightChange::default()
+                }),
+            ),
+            (
+                &[
+                    "on",
+                    "--effect",
+                    "gradient",
+                    "--range",
+                    "1",
+                    "--direction",
+                    "reverse",
+                ],
+                LightRequest::On(LightChange {
+                    effect: Some(Effect::Gradient),
+                    style: Style {
+                        range: Some("1".parse().unwrap()),
+                        direction: Some(Direction::Reverse),
+                        ..Style::default()
+                    },
+                    ..LightChange::default()
+                }),
+            ),
+            (
+                &["on", "--random-colors", "off"],
+                LightRequest::On(LightChange {
+                    style: Style {
+                        random_colors: Some(false),
+                        ..Style::default()
+                    },
+                    ..LightChange::default()
                 }),
             ),
         ] {
@@ -729,6 +780,7 @@ mod tests {
 
         let lights = Lights::On {
             effect: Some(Effect::Solid),
+            style: Style::default(),
             color: Some("ff0000".parse().unwrap()),
             brightness: Some("40".parse().unwrap()),
         };
@@ -741,6 +793,22 @@ mod tests {
     }
 
     #[test]
+    fn an_agent_can_find_all_effects_without_a_keyboard() {
+        let line = ["lights", "effects"];
+        let (code, out) = run_on(&FakeComputer::default(), Path::new("unused"), &line, "").unwrap();
+        assert_eq!(code, 0);
+        let effects: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(effects[4]["name"], "snake");
+        assert_eq!(effects[4]["speeds"], 3);
+
+        let help = Arguments::try_parse_from(["stackkey-cli", "lights", "on", "--help"]);
+        let help = help.unwrap_err().to_string();
+        for effect in Effect::ALL {
+            assert!(help.contains(effect.name()), "{effect}");
+        }
+    }
+
+    #[test]
     fn incorrect_options_are_refused() {
         for line in [
             &["lights"][..],
@@ -750,6 +818,10 @@ mod tests {
             &["lights", "on", "--color", "000000"],
             &["lights", "on", "--brightness", "0"],
             &["lights", "on", "--brightness", "101"],
+            &["lights", "on", "--speed", "5"],
+            &["lights", "on", "--direction", "left"],
+            &["lights", "on", "--range", "0"],
+            &["lights", "on", "--random-colors"],
             &["settings", "set"],
             &["settings", "set", "--sound", "yes"],
             &["settings", "set", "--model-light", "360"],

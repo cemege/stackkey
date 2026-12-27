@@ -40,6 +40,7 @@ The data of command 4 comes after the text "StackKey" and a zero:
 | 2 | The number of the effect in the list `EFFECTS` in `keymap.c` |
 | 3, 4 | Hue and saturation |
 | 5 | Brightness |
+| 6 | The variant of the effect, from 0. It selects one of the QMK modes of the effect, for example a speed. It changes together with the effect |
 
 If the keyboard gets no command 2 for 5 seconds, it continues without the app.
 

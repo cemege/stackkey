@@ -58,6 +58,7 @@ fn main() -> ExitCode {
             commands::stop_task,
             commands::pick_path,
             commands::change_settings,
+            commands::request_lights,
             commands::take_setup_request,
             commands::open_firmware_folder,
             commands::start_flash,

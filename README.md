@@ -46,6 +46,10 @@ To set the lights of the macropad to on or off, hold the Stack Overflow key and 
 change the light effect, hold the Stack Overflow key and press V. The task of the Stack
 Overflow key starts when you release the key.
 
+Click **Light** at the top of the window to select a light effect for the macropad, with its
+speed, direction, color and brightness. The window tells what each effect does. The macropad
+keeps the lights when you disconnect it.
+
 The macropad also operates without the app, for example on a different computer. The keys
 then do play/pause, copy and paste. On a Mac, copy and paste use Cmd, not Ctrl. When the app
 starts, the keys start your tasks again. If the app closes unexpectedly, this change takes

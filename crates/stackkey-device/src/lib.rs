@@ -3,6 +3,7 @@
 //! The app and the command line use it at the same time. The operating system gives each
 //! answer of the keyboard to all programs that are connected to it.
 
+mod effect;
 mod lights;
 
 use std::{
@@ -13,9 +14,9 @@ use std::{
 use hidapi::{DeviceInfo, HidApi, HidDevice, HidError};
 use serde::{Deserialize, Serialize};
 
+pub use effect::{Brightness, Direction, Effect, Features, Level, Range, Speed, Style, StyleError};
 pub use lights::{
-    Brightness, Color, ColorError, Effect, LightChange, LightRequest, Lights, LightsError,
-    request_lights,
+    Color, ColorError, LightChange, LightRequest, Lights, LightsError, request_lights,
 };
 
 /// USB vendor id of Drop Inc., as set in QMK's `keyboards/drop/thekey`.
@@ -44,7 +45,7 @@ static USB: Mutex<()> = Mutex::new(());
 
 /// The version of the `StackKey` firmware in `firmware/prebuilt`. The keyboard reports
 /// it in the low byte of its USB version. `firmware/config.h` must have the same number.
-pub const FIRMWARE_VERSION: u8 = 2;
+pub const FIRMWARE_VERSION: u8 = 3;
 
 /// The size of a "raw HID" report.
 const REPORT: usize = 32;
