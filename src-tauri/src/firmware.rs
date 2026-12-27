@@ -1,8 +1,7 @@
 use std::{fs, io, path::Path};
 
+use stackkey_device::{Layout, Model};
 use stackkey_flash::{Image, ImageError};
-
-use crate::device::{Layout, Model};
 
 const V1_STACKKEY: &str = include_str!("../../firmware/prebuilt/thekey_v1_stackkey.hex");
 const V2_STACKKEY: &str = include_str!("../../firmware/prebuilt/thekey_v2_stackkey.hex");
@@ -46,7 +45,19 @@ pub fn export(directory: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use stackkey_device::FIRMWARE_VERSION;
+
     use super::*;
+
+    #[test]
+    fn each_image_has_the_version_that_the_app_expects() {
+        for (model, product, release) in [(Model::V1, 0x02, 0x01), (Model::V2, 0x0E, 0x02)] {
+            let image = image(model, Layout::StackKey).unwrap();
+            // Vendor, product and version, as in the USB device descriptor.
+            let ids = [0x9B, 0x35, product, 0x00, FIRMWARE_VERSION, release];
+            assert!(image.bytes().windows(ids.len()).any(|part| part == ids));
+        }
+    }
 
     #[test]
     fn each_image_is_for_the_correct_model_and_layout() {

@@ -9,14 +9,12 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
+use stackkey_device::{Command, Device, Layout, Model, Pad};
 use stackkey_flash::{Bootloader, FlashError, Port, PortError, Progress, UsbBootloader};
 use tauri::{AppHandle, Emitter as _};
 use thiserror::Error;
 
-use crate::{
-    device::{self, Command, Device, Layout, Model, Pad},
-    firmware,
-};
+use crate::firmware;
 
 /// The window gets this event for each change of a flash.
 const FLASH_EVENT: &str = "flash";
@@ -319,7 +317,7 @@ impl Computer {
 
 impl World for Computer {
     fn pad(&mut self) -> Option<Device> {
-        device::connected()
+        stackkey_device::connected()
     }
 
     fn bootloaders(&mut self) -> Result<usize, PortError> {

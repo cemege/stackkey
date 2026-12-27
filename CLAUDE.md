@@ -7,10 +7,11 @@ Desktop app that gives a task to each of the three keys of the Drop + Stack Over
 
 - `crates/stackkey-core`: task model, validation, storage, order of execution. It does not call the operating system.
 - `crates/stackkey-cli`: command line for AI agents. `src-tauri/src/bin` starts it, so that Tauri packs it.
+- `crates/stackkey-device`: finds the pad in the USB devices and sends commands to its firmware. The app and the CLI use it.
 - `crates/stackkey-flash`: bootloader protocol and Intel HEX files. Its tests simulate the bootloader.
 - `crates/stackkey-driver`: selects the WinUSB driver of Windows. The only crate with `unsafe`.
 - `crates/stackkey-script`: runs the script of a step: interpreter, time limit, stop, output.
-- `src-tauri`: window, tray, global shortcuts, synthetic input, USB device list.
+- `src-tauri`: window, tray, global shortcuts, synthetic input, flash.
 - `ui`: 3D scene and task editor.
 - `locales`: all text that the user sees, one JSON file for each language.
 - `firmware`: QMK keymap and prebuilt files. Built from QMK, GPL-2.0-or-later.
@@ -20,11 +21,15 @@ queue in `worker.rs` → `run_task` → `executor.rs`.
 The codes in `keymap.c` and `pad.rs` must be the same.
 
 The pad sends these codes only while `link.rs` tells it each second that the app runs. Without
-this, it does play/pause, copy and paste. The commands in `keymap.c` and `device.rs` must be the same.
+this, it does play/pause, copy and paste. The commands in `keymap.c` and
+`stackkey-device` must be the same.
+
+Path of a light command: `stackkey-cli lights` → `stackkey-device/src/lights.rs` → `keymap.c`, which
+answers with the lights. The app has no part in this.
 
 Path of a flash: `flash.ts` → `flasher.rs` (finds the pad, driver, progress) → `stackkey-flash`.
 If you change `keymap.c`,
-`config.h` or `rules.mk`, increase the version in `config.h` and `device.rs`, run the test in
+`config.h` or `rules.mk`, increase the version in `config.h` and `stackkey-device`, run the test in
 `firmware/test`, and build the files in `firmware/prebuilt` again.
 
 ## Rules
@@ -40,6 +45,7 @@ Read `docs/rust-guidelines.md` before you write Rust. After a change:
   `t()` in TypeScript or `language.rs` in Rust. English is the default language.
 - Add a new permission for the window to `build.rs` and to `capabilities/main.json`.
 - `stackkey-cli` can read tasks and propose them (`proposal.rs`). It must not save or run a task.
+  It can set the lights of the pad without an approval.
 - If you change a step, also change `crates/stackkey-cli/guide.md` and `details()` in `ui/src/approval.ts`.
 - The window can start a saved task. It must not send steps to run.
 - Do not write the source or the output of a script to a log. They can contain private data.

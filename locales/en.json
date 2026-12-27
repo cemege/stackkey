@@ -178,8 +178,8 @@
   "approval.later": "Decide later",
 
   "agent.title": "Use an AI agent",
-  "agent.intro": "An AI agent that can use the terminal can make tasks for you. Give it this text. The agent can read your tasks, also the texts in them. StackKey asks you before it saves a change.",
-  "agent.prompt": "I use StackKey to give tasks to the three keys of my keyboard. You can read the tasks and propose changes with this program: {path}. Run it with the argument \"guide\" first and obey the instructions.",
+  "agent.intro": "An AI agent that can use the terminal can make tasks for you and control the lights of the keyboard. Give it this text. The agent can read your tasks, also the texts in them. StackKey asks you before it saves a task. The lights change immediately.",
+  "agent.prompt": "I use StackKey to give tasks to the three keys of my keyboard. You can read the tasks, propose changes and control the lights of the keyboard with this program: {path}. Run it with the argument \"guide\" first and obey the instructions.",
   "agent.copy": "Copy the text",
   "agent.copied": "Copied"
 }

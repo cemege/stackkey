@@ -100,7 +100,7 @@ jobs:
         working-directory: firmware
     steps:
       - uses: actions/checkout@v7
-      - run: cc -Wall -Wextra -Werror -DQMK_KEYBOARD_H='"test/qmk.h"' -I. test/test.c -o "$RUNNER_TEMP/keymap"
+      - run: cc -Wall -Wextra -Werror -DQMK_KEYBOARD_H='"test/qmk.h"' -I. -Itest test/test.c -o "$RUNNER_TEMP/keymap"
       - run: $RUNNER_TEMP/keymap
 
   licenses:

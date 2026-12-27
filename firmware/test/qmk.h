@@ -12,6 +12,7 @@
 #define MATRIX_COLS 3
 #define LAYOUT(a, b, c) {{a, b, c}}
 #define memcmp_P memcmp
+#define pgm_read_byte(address) (*(address))
 
 enum keycodes { KC_TRNS = 1, KC_C = 0x06, KC_V = 0x19, KC_F16 = 0x6B, KC_F17, KC_F18, KC_MPLY = 0xAE, UG_TOGG = 0x7820, UG_NEXT, SAFE_RANGE = 0x7E40 };
 #define LCTL(key) (0x0100 | (key))
@@ -41,7 +42,27 @@ uint32_t eeconfig_read_user(void);
 void     eeconfig_update_user(uint32_t value);
 
 #define RGBLIGHT_LIMIT_VAL 255
-#define RGBLIGHT_MODE_RAINBOW_MOOD 6
-void rgblight_enable(void);
-void rgblight_mode(uint8_t mode);
-void rgblight_sethsv(uint8_t hue, uint8_t sat, uint8_t val);
+enum rgblight_modes {
+    RGBLIGHT_MODE_STATIC_LIGHT    = 1,
+    RGBLIGHT_MODE_BREATHING       = 2,
+    RGBLIGHT_MODE_RAINBOW_MOOD    = 6,
+    RGBLIGHT_MODE_RAINBOW_SWIRL   = 9,
+    RGBLIGHT_MODE_SNAKE           = 15,
+    RGBLIGHT_MODE_KNIGHT          = 21,
+    RGBLIGHT_MODE_CHRISTMAS       = 24,
+    RGBLIGHT_MODE_STATIC_GRADIENT = 25,
+    RGBLIGHT_MODE_RGB_TEST        = 35,
+    RGBLIGHT_MODE_ALTERNATING     = 36,
+    RGBLIGHT_MODE_TWINKLE         = 37,
+};
+void    rgblight_enable(void);
+void    rgblight_enable_noeeprom(void);
+void    rgblight_disable(void);
+void    rgblight_mode(uint8_t mode);
+void    rgblight_mode_noeeprom(uint8_t mode);
+void    rgblight_sethsv(uint8_t hue, uint8_t sat, uint8_t val);
+bool    rgblight_is_enabled(void);
+uint8_t rgblight_get_mode(void);
+uint8_t rgblight_get_hue(void);
+uint8_t rgblight_get_sat(void);
+uint8_t rgblight_get_val(void);

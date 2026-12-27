@@ -7,7 +7,9 @@ When the user presses the key, StackKey does the steps in sequence.
 You can read the tasks and propose a new task. You cannot save or run a task. The user
 approves or rejects each proposal in the StackKey window.
 
-## Procedure
+You can also set the lights of the keyboard. This needs no approval.
+
+## Change a task
 
 1. Read the current task: `stackkey-cli show c`.
 2. Write the new task to a JSON file. The new task replaces the full task of the key.
@@ -29,6 +31,49 @@ standard input.
 
 Exit code 1 is an error. The error output gives the cause. Exit code 2 is an incorrect
 command line.
+
+## Lights
+
+These commands control the lights of the keyboard immediately. The StackKey app does not
+have to run.
+
+| Command | Function |
+| --- | --- |
+| `stackkey-cli lights show` | Reads the lights. |
+| `stackkey-cli lights off` | Sets the lights to off. |
+| `stackkey-cli lights on` | Sets the lights to on, with the last effect. |
+| `stackkey-cli lights on --color ff0000` | Shows one color. |
+| `stackkey-cli lights on --effect breathing --color 00ff00` | Shows an effect with a color. |
+| `stackkey-cli lights on --brightness 40` | Changes only the brightness, in percent. |
+
+Each command prints the lights after the change, for example:
+
+    { "power": "on", "effect": "solid", "color": "ff0000", "brightness": 100 }
+
+Write the color as six hexadecimal digits, without `#`. The color sets only the hue and the
+saturation. Use `--brightness` for a darker light. Without `--effect`, a color uses the
+effect `solid`. The output can show a color that is slightly different.
+
+| Effect | Lights | Options |
+| --- | --- | --- |
+| `solid` | One color that does not move | color, brightness |
+| `breathing` | One color that slowly gets brighter and darker | color |
+| `rainbow-mood` | One color, which goes through all colors | brightness |
+| `rainbow-swirl` | Different colors that move around the keyboard | brightness |
+| `snake` | A line of light that moves in one direction | color, brightness |
+| `knight` | A line of light that moves to one side and back | color, brightness |
+| `christmas` | Red and green | none |
+| `gradient` | Adjacent colors that do not move | color, brightness |
+| `rgb-test` | Red, green and blue, one after the other | brightness |
+| `alternating` | The two halves go on and off | color, brightness |
+| `twinkle` | Lights that go on and off at random | color, brightness |
+
+- The keyboard keeps the lights when the user disconnects it. If you change the lights for a
+  short time, read them first and set them back.
+- Do not change the lights again and again in a loop. Each change writes to the memory of the
+  keyboard, and this memory wears out. Use an effect that moves.
+- If the output tells that the firmware is missing or too old, tell the user. They install
+  the firmware in the StackKey window.
 
 ## Rules
 

@@ -1,7 +1,22 @@
-use std::sync::{Mutex, PoisonError};
+//! Finds The Key in the list of USB devices and sends commands to its `StackKey` firmware.
+//!
+//! The app and the command line use it at the same time. The operating system gives each
+//! answer of the keyboard to all programs that are connected to it.
+
+mod lights;
+
+use std::{
+    fmt,
+    sync::{Mutex, PoisonError},
+};
 
 use hidapi::{DeviceInfo, HidApi, HidDevice, HidError};
 use serde::{Deserialize, Serialize};
+
+pub use lights::{
+    Brightness, Color, ColorError, Effect, LightChange, LightRequest, Lights, LightsError,
+    request_lights,
+};
 
 /// USB vendor id of Drop Inc., as set in QMK's `keyboards/drop/thekey`.
 const DROP: u16 = 0x359B;
@@ -13,6 +28,7 @@ const RAW_HID: u16 = 0xFF60;
 /// A command to the `StackKey` firmware. `firmware/keymap.c` must have the same values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
+    /// Starts the bootloader, which waits for a new firmware.
     StartBootloader = 1,
     /// The app does the tasks. The keyboard needs this command again and again.
     AppRuns = 2,
@@ -28,7 +44,7 @@ static USB: Mutex<()> = Mutex::new(());
 
 /// The version of the `StackKey` firmware in `firmware/prebuilt`. The keyboard reports
 /// it in the low byte of its USB version. `firmware/config.h` must have the same number.
-const FIRMWARE_VERSION: u8 = 1;
+pub const FIRMWARE_VERSION: u8 = 2;
 
 /// The size of a "raw HID" report.
 const REPORT: usize = 32;
@@ -59,6 +75,7 @@ pub struct Device {
     /// The initial firmware reports the general id of the Keyboard Firmware
     /// Builder. Then the app cannot know the model.
     pub model: Option<Model>,
+    /// The function of the keys.
     pub layout: Layout,
     /// The app has a newer version of the `StackKey` firmware.
     pub outdated: bool,
@@ -66,6 +83,7 @@ pub struct Device {
 
 /// Finds the pad in the list of USB devices from the operating system. Does not
 /// open the device.
+#[must_use]
 pub fn connected() -> Option<Device> {
     let _usb = USB.lock().unwrap_or_else(PoisonError::into_inner);
     let api = HidApi::new()
@@ -77,8 +95,18 @@ pub fn connected() -> Option<Device> {
 /// The connection to a pad with the `StackKey` firmware.
 pub struct Pad(HidDevice);
 
+impl fmt::Debug for Pad {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_tuple("Pad").finish_non_exhaustive()
+    }
+}
+
 impl Pad {
     /// Connects to the pad. Returns `None` if there is no pad with this firmware.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the operating system refuses the list of devices or the connection.
     pub fn open() -> Result<Option<Self>, HidError> {
         let _usb = USB.lock().unwrap_or_else(PoisonError::into_inner);
         let api = HidApi::new()?;
@@ -91,16 +119,23 @@ impl Pad {
             .transpose()
     }
 
+    /// Sends a command that has no answer.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the pad is disconnected.
     pub fn send(&self, command: Command) -> Result<(), HidError> {
-        self.0.write(&report(command)).map(drop)
+        self.0.write(&report(command as u8, &[])).map(drop)
     }
 }
 
-fn report(command: Command) -> [u8; REPORT + 1] {
+/// Makes a report from the number of a command and its data.
+fn report(command: u8, data: &[u8]) -> [u8; REPORT + 1] {
     // The first byte is the report number. It is zero, because there is only one.
     let mut report = [0; REPORT + 1];
-    report[1] = command as u8;
+    report[1] = command;
     report[2..2 + COMMAND_TEXT.len()].copy_from_slice(COMMAND_TEXT);
+    report[2 + COMMAND_TEXT.len()..][..data.len()].copy_from_slice(data);
     report
 }
 
@@ -205,21 +240,16 @@ mod tests {
 
     #[test]
     fn the_app_knows_the_version_of_its_firmware() {
-        let config = include_str!("../../firmware/config.h");
+        let config = include_str!("../../../firmware/config.h");
         let line = format!("#define STACKKEY_FIRMWARE {FIRMWARE_VERSION}\n");
         assert!(config.replace("\r\n", "\n").contains(&line));
-        for (model, product, release) in [(Model::V1, 0x02, 0x01), (Model::V2, 0x0E, 0x02)] {
-            let image = crate::firmware::image(model, Layout::StackKey).unwrap();
-            // Vendor, product and version, as in the USB device descriptor.
-            let ids = [0x9B, 0x35, product, 0x00, FIRMWARE_VERSION, release];
-            assert!(image.bytes().windows(ids.len()).any(|part| part == ids));
-        }
     }
 
     #[test]
     fn the_firmware_knows_the_commands() {
-        let keymap = include_str!("../../firmware/keymap.c");
-        let commands = "{ COMMAND_BOOTLOADER = 1, COMMAND_APP_RUNS, COMMAND_APP_STOPS }";
+        let keymap = include_str!("../../../firmware/keymap.c");
+        let commands =
+            "{ COMMAND_BOOTLOADER = 1, COMMAND_APP_RUNS, COMMAND_APP_STOPS, COMMAND_LIGHTS }";
         assert!(keymap.contains(commands));
         assert!(keymap.contains("COMMAND_TEXT[] PROGMEM = \"StackKey\""));
         for (command, start) in [
@@ -227,7 +257,7 @@ mod tests {
             (Command::AppRuns, b"\0\x02StackKey\0"),
             (Command::AppStops, b"\0\x03StackKey\0"),
         ] {
-            assert_eq!(report(command)[..11], *start);
+            assert_eq!(report(command as u8, &[])[..11], *start);
         }
     }
 }

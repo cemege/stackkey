@@ -2,7 +2,7 @@
 //
 // Tests the logic of `keymap.c` on a computer. From the `firmware` directory:
 //
-//     cc -Wall -Wextra -Werror -DQMK_KEYBOARD_H='"test/qmk.h"' -I. test/test.c -o /tmp/keymap && /tmp/keymap
+//     cc -Wall -Wextra -Werror -DQMK_KEYBOARD_H='"test/qmk.h"' -I. -Itest test/test.c -o /tmp/keymap && /tmp/keymap
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -45,9 +45,40 @@ uint32_t     timer_read32(void) { return clock_ms; }
 void reset_keyboard(void) { resets++; }
 uint32_t eeconfig_read_user(void) { return memory; }
 void eeconfig_update_user(uint32_t value) { memory = value; }
-void rgblight_enable(void) { defaults++; }
-void rgblight_mode(uint8_t mode) { CHECK(mode == RGBLIGHT_MODE_RAINBOW_MOOD); }
-void rgblight_sethsv(uint8_t hue, uint8_t sat, uint8_t val) { CHECK(hue == 0 && sat == 255 && val == 255); }
+
+// The lights now, and in the memory that stays without power. Same as QMK, the lights
+// ignore a new mode or color while they are off.
+typedef struct {
+    bool    on;
+    uint8_t mode, hue, sat, val;
+} lights_t;
+static lights_t lights, saved_lights;
+static int      light_writes = 0;
+
+static void save_lights(void) { saved_lights = lights, light_writes++; }
+
+void    rgblight_enable_noeeprom(void) { lights.on = true; }
+void    rgblight_mode_noeeprom(uint8_t mode) { if (lights.on) lights.mode = mode; }
+void    rgblight_enable(void) { defaults++, lights.on = true, save_lights(); }
+void    rgblight_disable(void) { lights.on = false, save_lights(); }
+void    rgblight_mode(uint8_t mode) { rgblight_mode_noeeprom(mode), save_lights(); }
+bool    rgblight_is_enabled(void) { return lights.on; }
+uint8_t rgblight_get_mode(void) { return lights.on ? lights.mode : 0; }
+uint8_t rgblight_get_hue(void) { return lights.hue; }
+uint8_t rgblight_get_sat(void) { return lights.sat; }
+uint8_t rgblight_get_val(void) { return lights.val; }
+void    rgblight_sethsv(uint8_t hue, uint8_t sat, uint8_t val) {
+    if (lights.on) lights.hue = hue, lights.sat = sat, lights.val = val, save_lights();
+}
+
+// The last answer to the computer.
+static uint8_t answer[32];
+static int     answers = 0;
+void raw_hid_send(uint8_t *data, uint8_t length) {
+    CHECK(length == sizeof(answer));
+    memcpy(answer, data, length);
+    answers++;
+}
 
 // QMK sends the release of a key to the layer where the press was.
 static uint16_t pressed[MATRIX_COLS];
@@ -169,6 +200,8 @@ static void test_settings(void) {
     memory = 0x1234;
     keyboard_post_init_user();
     CHECK(defaults == 1);
+    CHECK(lights.mode == RGBLIGHT_MODE_RAINBOW_MOOD);
+    CHECK(lights.hue == 0 && lights.sat == 255 && lights.val == 255);
     // The settings of the user stay after the first start.
     keyboard_post_init_user();
     CHECK(defaults == 1);
@@ -186,6 +219,53 @@ static void test_bootloader_command(void) {
     CHECK(resets == 1);
 }
 
+// Sends COMMAND_LIGHTS and compares the lights and the answer with the last five values.
+static void expect_lights(int line, const uint8_t *data, lights_t expected, uint8_t effect) {
+    uint8_t report[32] = "\x04StackKey";
+    memcpy(report + 10, data, LIGHT_DATA_SIZE);
+    int before = answers;
+    raw_hid_receive(report, sizeof(report));
+    uint8_t correct[32] = "\x04StackKey";
+    uint8_t state[]     = {0, expected.on, effect, expected.hue, expected.sat, expected.val};
+    memcpy(correct + 10, state, sizeof(state));
+    if (answers != before + 1 || memcmp(&lights, &expected, sizeof(lights)) != 0 || memcmp(answer, correct, sizeof(answer)) != 0) {
+        printf("line %d failed: on %d, mode %d, color %d %d %d, effect %d\n", line, lights.on, lights.mode, lights.hue, lights.sat, lights.val, answer[12]);
+        exit(1);
+    }
+}
+#define DATA(...) (const uint8_t[LIGHT_DATA_SIZE]){__VA_ARGS__}
+#define EXPECT_LIGHTS(data, effect, ...) expect_lights(__LINE__, data, (lights_t){__VA_ARGS__}, effect)
+
+static void test_lights_from_the_computer(void) {
+    lights       = (lights_t){true, RGBLIGHT_MODE_RAINBOW_MOOD + 2, 10, 20, 30};
+    light_writes = 0;
+    // The computer reads the lights. A different mode of the same effect has the same number.
+    EXPECT_LIGHTS(DATA(0, 0, 9, 9, 9, 9), 3, true, 8, 10, 20, 30);
+    CHECK(light_writes == 0);
+    EXPECT_LIGHTS(DATA(CHANGE_POWER, 0), 0, false, 8, 10, 20, 30);
+    CHECK(!saved_lights.on);
+    EXPECT_LIGHTS(DATA(0), 0, false, 8, 10, 20, 30);
+    EXPECT_LIGHTS(DATA(CHANGE_POWER, 1), 3, true, 8, 10, 20, 30);
+    CHECK(saved_lights.on);
+    // Each other change also sets the lights to on, and one command writes one time.
+    rgblight_disable();
+    light_writes = 0;
+    EXPECT_LIGHTS(DATA(CHANGE_EFFECT | CHANGE_COLOR, 0, 2, 40, 50, 60), 2, true, RGBLIGHT_MODE_BREATHING, 40, 50, 30);
+    CHECK(light_writes == 1);
+    CHECK(memcmp(&saved_lights, &lights, sizeof(lights)) == 0);
+    EXPECT_LIGHTS(DATA(CHANGE_BRIGHTNESS, 0, 0, 0, 0, 60), 2, true, RGBLIGHT_MODE_BREATHING, 40, 50, 60);
+    // An effect that does not exist changes nothing.
+    EXPECT_LIGHTS(DATA(CHANGE_EFFECT, 0, 0), 2, true, RGBLIGHT_MODE_BREATHING, 40, 50, 60);
+    EXPECT_LIGHTS(DATA(CHANGE_EFFECT, 0, sizeof(EFFECTS) + 1), 2, true, RGBLIGHT_MODE_BREATHING, 40, 50, 60);
+    for (uint8_t effect = 1; effect <= sizeof(EFFECTS); effect++) {
+        EXPECT_LIGHTS(DATA(CHANGE_EFFECT, 0, effect), effect, true, EFFECTS[effect - 1], 40, 50, 60);
+    }
+    // Other commands get no answer.
+    int before = answers;
+    command(COMMAND_APP_RUNS), command(COMMAND_APP_STOPS);
+    CHECK(answers == before);
+}
+
 int main(void) {
     test_keys_without_the_app();
     test_keys_with_the_app();
@@ -194,6 +274,7 @@ int main(void) {
     test_held_keys_during_the_change();
     test_settings();
     test_bootloader_command();
+    test_lights_from_the_computer();
     puts("All keymap tests passed");
     return 0;
 }

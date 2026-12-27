@@ -1,6 +1,6 @@
 [package]
 name = "stackkey-cli"
-description = "Command line for AI agents: shows the tasks and proposes changes"
+description = "Command line for AI agents: shows the tasks, proposes changes and sets the lights"
 version.workspace = true
 license = "GPL-3.0-or-later"
 edition.workspace = true
@@ -13,6 +13,7 @@ dirs = "6"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 stackkey-core = { path = "../stackkey-core" }
+stackkey-device = { path = "../stackkey-device" }
 thiserror = "2"
 
 [dev-dependencies]
