@@ -59,10 +59,13 @@ have to run.
 | Command | Function |
 | --- | --- |
 | `stackkey-cli lights show` | Reads the lights. |
+| `stackkey-cli lights effects` | Prints all effects and their options as JSON. |
 | `stackkey-cli lights off` | Sets the lights to off. |
 | `stackkey-cli lights on` | Sets the lights to on, with the last effect. |
 | `stackkey-cli lights on --color ff0000` | Shows one color. |
 | `stackkey-cli lights on --effect breathing --color 00ff00` | Shows an effect with a color. |
+| `stackkey-cli lights on --effect snake --speed 3 --direction reverse` | Shows an effect with options. |
+| `stackkey-cli lights on --speed 2` | Changes only the speed of the current effect. |
 | `stackkey-cli lights on --brightness 40` | Changes only the brightness, in percent. |
 
 Each command prints the lights after the change, for example:
@@ -70,22 +73,31 @@ Each command prints the lights after the change, for example:
     { "power": "on", "effect": "solid", "color": "ff0000", "brightness": 100 }
 
 Write the color as six hexadecimal digits, without `#`. The color sets only the hue and the
-saturation. Use `--brightness` for a darker light. Without `--effect`, a color uses the
-effect `solid`. The output can show a color that is slightly different.
+saturation. Use `--brightness` for a darker light. A color without an effect and its options
+selects `solid`. The output can show a color that is slightly different.
 
 | Effect | Lights | Options |
 | --- | --- | --- |
 | `solid` | One color that does not move | color, brightness |
-| `breathing` | One color that slowly gets brighter and darker | color |
-| `rainbow-mood` | One color, which goes through all colors | brightness |
-| `rainbow-swirl` | Different colors that move around the keyboard | brightness |
-| `snake` | A line of light that moves in one direction | color, brightness |
-| `knight` | A line of light that moves to one side and back | color, brightness |
+| `breathing` | One color that slowly gets brighter and darker | speed 1 to 4, color |
+| `rainbow-mood` | One color, which goes through all colors | speed 1 to 3, brightness |
+| `rainbow-swirl` | Different colors that move around the keyboard | speed 1 to 3, direction, brightness |
+| `snake` | A line of light that moves in one direction | speed 1 to 3, direction, color, brightness |
+| `knight` | A line of light that moves to one side and back | speed 1 to 3, color, brightness |
 | `christmas` | Red and green | none |
-| `gradient` | Adjacent colors that do not move | color, brightness |
+| `gradient` | Adjacent colors that do not move | range 1 to 5, direction, color, brightness |
 | `rgb-test` | Red, green and blue, one after the other | brightness |
 | `alternating` | The two halves go on and off | color, brightness |
-| `twinkle` | Lights that go on and off at random | color, brightness |
+| `twinkle` | Lights that go on and off at random | speed 1 to 3, random colors, color, brightness |
+
+| Option | Values | Without this option, a new effect uses |
+| --- | --- | --- |
+| `--speed` | 1 is the slowest | 1 |
+| `--direction` | `forward` or `reverse` | `forward` |
+| `--range` | From 1 (some similar colors) to 5 (all colors) | 5 |
+| `--random-colors` | `on` or `off`. With `on`, the effect does not use `--color` | `off` |
+
+If you do not give `--effect`, the options change the current effect and its other options stay.
 
 - The keyboard keeps the lights when the user disconnects it. If you change the lights for a
   short time, read them first and set them back.

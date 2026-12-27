@@ -55,6 +55,7 @@ enum rgblight_modes {
     RGBLIGHT_MODE_ALTERNATING     = 36,
     RGBLIGHT_MODE_TWINKLE         = 37,
 };
+#define RGBLIGHT_MODES 42
 void    rgblight_enable(void);
 void    rgblight_enable_noeeprom(void);
 void    rgblight_disable(void);

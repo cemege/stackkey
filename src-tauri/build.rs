@@ -13,6 +13,7 @@ fn main() {
         "stop_task",
         "pick_path",
         "change_settings",
+        "request_lights",
         "take_setup_request",
         "open_firmware_folder",
         "start_flash",

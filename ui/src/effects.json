@@ -1,0 +1,13 @@
+[
+  { "name": "solid", "color": true, "brightness": true, "speeds": 1, "directions": 1, "ranges": 1, "randomColors": false },
+  { "name": "breathing", "color": true, "brightness": false, "speeds": 4, "directions": 1, "ranges": 1, "randomColors": false },
+  { "name": "rainbow-mood", "color": false, "brightness": true, "speeds": 3, "directions": 1, "ranges": 1, "randomColors": false },
+  { "name": "rainbow-swirl", "color": false, "brightness": true, "speeds": 3, "directions": 2, "ranges": 1, "randomColors": false },
+  { "name": "snake", "color": true, "brightness": true, "speeds": 3, "directions": 2, "ranges": 1, "randomColors": false },
+  { "name": "knight", "color": true, "brightness": true, "speeds": 3, "directions": 1, "ranges": 1, "randomColors": false },
+  { "name": "christmas", "color": false, "brightness": false, "speeds": 1, "directions": 1, "ranges": 1, "randomColors": false },
+  { "name": "gradient", "color": true, "brightness": true, "speeds": 1, "directions": 2, "ranges": 5, "randomColors": false },
+  { "name": "rgb-test", "color": false, "brightness": true, "speeds": 1, "directions": 1, "ranges": 1, "randomColors": false },
+  { "name": "alternating", "color": true, "brightness": true, "speeds": 1, "directions": 1, "ranges": 1, "randomColors": false },
+  { "name": "twinkle", "color": true, "brightness": true, "speeds": 3, "directions": 1, "ranges": 1, "randomColors": true }
+]

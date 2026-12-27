@@ -4,11 +4,15 @@ use std::{
     time::{Duration, Instant},
 };
 
-use hidapi::HidError;
-use serde::{Serialize, Serializer};
+use hidapi::{HidDevice, HidError};
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::{COMMAND_TEXT, Device, Layout, Pad, REPORT, connected, report};
+use crate::{
+    COMMAND_TEXT, Device, Layout, Pad, REPORT, connected,
+    effect::{Brightness, Effect, Style, StyleError},
+    report,
+};
 
 /// The number of the command. `firmware/keymap.c` must have the same value.
 const COMMAND: u8 = 4;
@@ -22,107 +26,13 @@ const CHANGE_BRIGHTNESS: u8 = 8;
 /// The keyboard usually answers in some milliseconds.
 const ANSWER_LIMIT: Duration = Duration::from_secs(1);
 
-/// The values after the command text: changes, power, effect, hue, saturation, brightness.
-type Data = [u8; 6];
-
-/// A light effect of the firmware.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Effect {
-    /// One color that does not move.
-    Solid = 1,
-    /// One color that slowly gets brighter and darker.
-    Breathing,
-    /// All lights have the same color, which goes through all colors.
-    RainbowMood,
-    /// Different colors that move around the keyboard.
-    RainbowSwirl,
-    /// A line of light that moves in one direction.
-    Snake,
-    /// A line of light that moves from one side to the other and back.
-    Knight,
-    /// Red and green.
-    Christmas,
-    /// Adjacent colors that do not move.
-    Gradient,
-    /// Red, green and blue, one after the other.
-    RgbTest,
-    /// The two halves of the lights go on and off.
-    Alternating,
-    /// Lights that go on and off at random.
-    Twinkle,
-}
-
-impl Effect {
-    /// All effects, in the sequence of the firmware.
-    pub const ALL: [Self; 11] = [
-        Self::Solid,
-        Self::Breathing,
-        Self::RainbowMood,
-        Self::RainbowSwirl,
-        Self::Snake,
-        Self::Knight,
-        Self::Christmas,
-        Self::Gradient,
-        Self::RgbTest,
-        Self::Alternating,
-        Self::Twinkle,
-    ];
-
-    const fn name(self) -> &'static str {
-        match self {
-            Self::Solid => "solid",
-            Self::Breathing => "breathing",
-            Self::RainbowMood => "rainbow-mood",
-            Self::RainbowSwirl => "rainbow-swirl",
-            Self::Snake => "snake",
-            Self::Knight => "knight",
-            Self::Christmas => "christmas",
-            Self::Gradient => "gradient",
-            Self::RgbTest => "rgb-test",
-            Self::Alternating => "alternating",
-            Self::Twinkle => "twinkle",
-        }
-    }
-
-    /// The other effects have their own colors.
-    const fn uses_color(self) -> bool {
-        !matches!(
-            self,
-            Self::RainbowMood | Self::RainbowSwirl | Self::Christmas | Self::RgbTest
-        )
-    }
-
-    /// The other effects have their own brightness.
-    const fn uses_brightness(self) -> bool {
-        !matches!(self, Self::Breathing | Self::Christmas)
-    }
-}
-
-impl fmt::Display for Effect {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(self.name())
-    }
-}
-
-impl FromStr for Effect {
-    type Err = String;
-
-    fn from_str(name: &str) -> Result<Self, String> {
-        Self::ALL
-            .into_iter()
-            .find(|effect| effect.name() == name)
-            .ok_or_else(|| format!("use one of {}", Self::ALL.map(Self::name).join(", ")))
-    }
-}
-
-impl Serialize for Effect {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(self.name())
-    }
-}
+/// The values after the command text: changes, power, effect, hue, saturation, brightness,
+/// variant of the effect.
+type Data = [u8; 7];
 
 /// A color without its brightness. The text form is `RRGGBB`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
 pub struct Color {
     /// 0 and 255 are red.
     hue: u8,
@@ -196,9 +106,17 @@ impl fmt::Display for Color {
     }
 }
 
-impl Serialize for Color {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_str(self)
+impl TryFrom<String> for Color {
+    type Error = ColorError;
+
+    fn try_from(text: String) -> Result<Self, ColorError> {
+        text.parse()
+    }
+}
+
+impl From<Color> for String {
+    fn from(color: Color) -> Self {
+        color.to_string()
     }
 }
 
@@ -207,45 +125,58 @@ fn divide(value: i32, by: i32) -> u8 {
     u8::try_from((value + by / 2) / by).unwrap_or(u8::MAX)
 }
 
-/// The brightness in percent, from 1 to 100.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-pub struct Brightness(u8);
-
-impl Brightness {
-    fn to_firmware(self) -> u8 {
-        divide(i32::from(self.0) * 255, 100)
-    }
-
-    /// The keys cannot select a brightness of zero, thus the minimum is 1.
-    fn from_firmware(value: u8) -> Self {
-        Self(divide(i32::from(value) * 100, 255).max(1))
-    }
+fn brightness_to_firmware(brightness: Brightness) -> u8 {
+    divide(i32::from(u8::from(brightness)) * 255, 100)
 }
 
-impl FromStr for Brightness {
-    type Err = &'static str;
-
-    fn from_str(text: &str) -> Result<Self, Self::Err> {
-        match text.parse() {
-            Ok(percent @ 1..=100) => Ok(Self(percent)),
-            _ => Err("use a number from 1 to 100"),
-        }
-    }
+/// Returns `None` for 0. The keys cannot select a brightness of zero.
+fn brightness_from_firmware(value: u8) -> Option<Brightness> {
+    divide(i32::from(value) * 100, 255).try_into().ok()
 }
 
 /// What to change when the lights go on. The other values stay as they are.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(default)]
 pub struct LightChange {
     /// The new effect.
     pub effect: Option<Effect>,
+    /// The options of the effect. With a new effect, an option without a value gets its
+    /// first value.
+    #[serde(flatten)]
+    pub style: Style,
     /// The new color.
     pub color: Option<Color>,
     /// The new brightness.
     pub brightness: Option<Brightness>,
 }
 
+impl LightChange {
+    /// The firmware needs the effect together with its options.
+    fn needs_current_effect(self) -> bool {
+        self.effect.is_none() && self.style != Style::default()
+    }
+
+    /// Applies the options to the current effect.
+    fn with_current_effect(self, lights: Lights) -> Result<Self, LightsError> {
+        let Lights::On {
+            effect: Some(effect),
+            style,
+            ..
+        } = lights
+        else {
+            return Err(LightsError::UnknownEffect);
+        };
+        Ok(Self {
+            effect: Some(effect),
+            style: self.style.or(style),
+            ..self
+        })
+    }
+}
+
 /// A request to the keyboard. Each request returns the [`Lights`] after it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum LightRequest {
     /// Changes nothing.
     Read,
@@ -256,52 +187,49 @@ pub enum LightRequest {
 }
 
 impl LightRequest {
-    fn validate(self) -> Result<(), LightsError> {
-        let Self::On(LightChange {
-            effect: Some(effect),
-            color,
-            brightness,
-        }) = self
-        else {
-            return Ok(());
-        };
-        if color.is_some() && !effect.uses_color() {
-            return Err(LightsError::NoColor(effect));
-        }
-        if brightness.is_some() && !effect.uses_brightness() {
-            return Err(LightsError::NoBrightness(effect));
-        }
-        Ok(())
-    }
-
-    fn data(self) -> Data {
+    /// Makes the data for the firmware. Refuses options that do not agree.
+    fn data(self) -> Result<Data, LightsError> {
         let change = match self {
-            Self::Read => return [0; 6],
-            Self::Off => return [CHANGE_POWER, 0, 0, 0, 0, 0],
+            Self::Read => return Ok([0; 7]),
+            Self::Off => return Ok([CHANGE_POWER, 0, 0, 0, 0, 0, 0]),
             Self::On(change) => change,
         };
-        let mut data = [CHANGE_POWER, 1, 0, 0, 0, 0];
+        let mut data = [CHANGE_POWER, 1, 0, 0, 0, 0, 0];
+        let mut color = change.color;
         if let Some(effect) = change.effect {
             data[0] |= CHANGE_EFFECT;
             data[2] = effect as u8;
+            data[6] = effect.variant(change.style)?;
+            if change.brightness.is_some() && !effect.features().brightness {
+                return Err(LightsError::NoBrightness(effect));
+            }
+            if !uses_color(effect, change.style) {
+                if color.is_some() {
+                    return Err(LightsError::NoColor(effect));
+                }
+                // These effects use the saturation. After a white light, they would be white.
+                color = Some(Color {
+                    hue: 0,
+                    saturation: 255,
+                });
+            }
         }
-        // The rainbow effects use the saturation. After a white light, they would be white.
-        let own_colors = change.effect.is_some_and(|effect| !effect.uses_color());
-        let full = own_colors.then_some(Color {
-            hue: 0,
-            saturation: 255,
-        });
-        if let Some(color) = change.color.or(full) {
+        if let Some(color) = color {
             data[0] |= CHANGE_COLOR;
             data[3] = color.hue;
             data[4] = color.saturation;
         }
         if let Some(brightness) = change.brightness {
             data[0] |= CHANGE_BRIGHTNESS;
-            data[5] = brightness.to_firmware();
+            data[5] = brightness_to_firmware(brightness);
         }
-        data
+        Ok(data)
     }
+}
+
+/// Random colors replace the color of the user.
+fn uses_color(effect: Effect, style: Style) -> bool {
+    effect.features().color && style.random_colors != Some(true)
 }
 
 /// The lights of the keyboard.
@@ -315,6 +243,9 @@ pub enum Lights {
         /// Is `None` if a newer firmware has an effect that this program does not know.
         #[serde(skip_serializing_if = "Option::is_none")]
         effect: Option<Effect>,
+        /// The options of the effect.
+        #[serde(flatten)]
+        style: Style,
         /// Is `None` if the effect has its own colors.
         #[serde(skip_serializing_if = "Option::is_none")]
         color: Option<Color>,
@@ -325,19 +256,22 @@ pub enum Lights {
 }
 
 impl Lights {
-    fn from_data([_, power, effect, hue, saturation, brightness]: Data) -> Self {
+    fn from_data([_, power, effect, hue, saturation, brightness, variant]: Data) -> Self {
         if power == 0 {
             return Self::Off;
         }
         let effect = Effect::ALL.into_iter().find(|known| *known as u8 == effect);
+        let style = effect.map_or_else(Style::default, |effect| effect.style(variant));
         Self::On {
             effect,
+            style,
             color: effect
-                .is_none_or(Effect::uses_color)
+                .is_none_or(|effect| uses_color(effect, style))
                 .then_some(Color { hue, saturation }),
             brightness: effect
-                .is_none_or(Effect::uses_brightness)
-                .then(|| Brightness::from_firmware(brightness)),
+                .is_none_or(|effect| effect.features().brightness)
+                .then(|| brightness_from_firmware(brightness))
+                .flatten(),
         }
     }
 }
@@ -358,8 +292,16 @@ pub enum LightsError {
         "the firmware of the keyboard is too old for this. Ask the user to open StackKey, click the keyboard status and click \"Update the keyboard\""
     )]
     OldFirmware,
+    /// The options are not applicable to the effect.
+    #[error(transparent)]
+    Style(#[from] StyleError),
+    /// A newer firmware has an effect that this program does not know.
+    #[error("the current effect is not known. Give an effect")]
+    UnknownEffect,
     /// The effect has its own colors.
-    #[error("the effect {0} has its own colors. Remove the color or use a different effect")]
+    #[error(
+        "the effect {0} has its own colors with these options. Remove the color or use a different effect"
+    )]
     NoColor(Effect),
     /// The effect has its own brightness.
     #[error(
@@ -381,10 +323,24 @@ pub enum LightsError {
 /// Returns an error if the options do not agree, or if there is no pad with a
 /// sufficiently new `StackKey` firmware, or if the pad does not answer.
 pub fn request_lights(request: LightRequest) -> Result<Lights, LightsError> {
-    request.validate()?;
+    // Refuses incorrect options before the keyboard changes.
+    request.data()?;
     check(connected())?;
     let Pad(device) = Pad::open()?.ok_or(LightsError::NotConnected)?;
-    device.write(&report(COMMAND, &request.data()))?;
+    let request = match request {
+        LightRequest::On(change) if change.needs_current_effect() => {
+            // The firmware tells the effect only while the lights are on.
+            let lights = exchange(&device, LightRequest::On(LightChange::default()).data()?)?;
+            LightRequest::On(change.with_current_effect(lights)?)
+        }
+        request => request,
+    };
+    exchange(&device, request.data()?)
+}
+
+/// Sends the data to the keyboard and waits for its answer.
+fn exchange(device: &HidDevice, data: Data) -> Result<Lights, LightsError> {
+    device.write(&report(COMMAND, &data))?;
     let start = Instant::now();
     let mut buffer = [0; REPORT];
     loop {
@@ -419,15 +375,13 @@ fn parse(answer: &[u8]) -> Option<Data> {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
     use crate::Model;
 
     fn color(text: &str) -> Color {
         text.parse().unwrap()
-    }
-
-    fn on(change: LightChange) -> LightRequest {
-        LightRequest::On(change)
     }
 
     #[test]
@@ -475,89 +429,144 @@ mod tests {
     #[test]
     fn a_brightness_stays_the_same_in_the_firmware() {
         for percent in 1..=100 {
-            let brightness: Brightness = percent.to_string().parse().unwrap();
-            assert_eq!(
-                Brightness::from_firmware(brightness.to_firmware()),
-                brightness
-            );
+            let brightness = Brightness::try_from(percent).unwrap();
+            let value = brightness_to_firmware(brightness);
+            assert_eq!(brightness_from_firmware(value), Some(brightness));
         }
-        assert_eq!(Brightness(100).to_firmware(), 255);
-        for text in ["0", "101", "-1", "x"] {
-            assert!(text.parse::<Brightness>().is_err());
-        }
+        assert_eq!(brightness_to_firmware(brightness(100)), 255);
+        assert_eq!(brightness_from_firmware(0), None);
+    }
+
+    fn brightness(percent: u8) -> Brightness {
+        percent.try_into().unwrap()
+    }
+
+    /// Makes a request from the JSON of the window.
+    fn request(json: serde_json::Value) -> LightRequest {
+        serde_json::from_value(json).unwrap()
     }
 
     #[test]
     fn a_request_contains_only_the_changes() {
-        assert_eq!(LightRequest::Read.data(), [0; 6]);
-        assert_eq!(LightRequest::Off.data(), [1, 0, 0, 0, 0, 0]);
-        assert_eq!(on(LightChange::default()).data(), [1, 1, 0, 0, 0, 0]);
-        let all = LightChange {
-            effect: Some(Effect::Snake),
-            color: Some(color("0000ff")),
-            brightness: Some(Brightness(20)),
-        };
-        assert_eq!(on(all).data(), [15, 1, 5, 170, 255, 51]);
-        let rainbow = LightChange {
-            effect: Some(Effect::RainbowMood),
-            ..LightChange::default()
-        };
-        assert_eq!(on(rainbow).data(), [7, 1, 3, 0, 255, 0]);
-    }
-
-    #[test]
-    fn options_without_an_effect_on_the_lights_are_refused() {
-        let color = Some(color("ff0000"));
-        let brightness = Some(Brightness(50));
-        for (effect, color, brightness, is_correct) in [
-            (Some(Effect::Solid), color, brightness, true),
-            (Some(Effect::Breathing), color, None, true),
-            (Some(Effect::Breathing), None, brightness, false),
-            (Some(Effect::RainbowMood), None, brightness, true),
-            (Some(Effect::RainbowMood), color, None, false),
-            (None, color, brightness, true),
+        for (json, data) in [
+            (json!("read"), [0; 7]),
+            (json!("off"), [1, 0, 0, 0, 0, 0, 0]),
+            (json!({ "on": {} }), [1, 1, 0, 0, 0, 0, 0]),
+            (
+                json!({ "on": { "effect": "snake", "color": "0000ff", "brightness": 20 } }),
+                [15, 1, 5, 170, 255, 51, 0],
+            ),
+            (
+                json!({ "on": { "effect": "snake", "speed": 2, "direction": "reverse" } }),
+                [3, 1, 5, 0, 0, 0, 3],
+            ),
+            // The effects with their own colors get the full saturation.
+            (
+                json!({ "on": { "effect": "rainbow-mood" } }),
+                [7, 1, 3, 0, 255, 0, 0],
+            ),
+            (
+                json!({ "on": { "effect": "twinkle", "randomColors": true } }),
+                [7, 1, 11, 0, 255, 0, 3],
+            ),
         ] {
-            let request = on(LightChange {
-                effect,
-                color,
-                brightness,
-            });
-            assert_eq!(request.validate().is_ok(), is_correct, "{request:?}");
+            assert_eq!(request(json).data().unwrap(), data);
         }
     }
 
     #[test]
-    fn an_answer_tells_the_lights() {
-        let mut answer = report(COMMAND, &[0, 1, 1, 85, 255, 255])[1..].to_vec();
-        let lights = parse(&answer).map(Lights::from_data);
-        let expected = Lights::On {
-            effect: Some(Effect::Solid),
-            color: Some(color("00ff00")),
-            brightness: Some(Brightness(100)),
-        };
-        assert_eq!(lights, Some(expected));
-        assert_eq!(Lights::from_data([0, 0, 0, 85, 255, 255]), Lights::Off);
-        let breathing = Lights::from_data([0, 1, 2, 85, 255, 255]);
-        assert!(matches!(
-            breathing,
-            Lights::On {
-                color: Some(_),
-                brightness: None,
-                ..
-            }
-        ));
-        let rainbow = Lights::from_data([0, 1, 3, 85, 255, 255]);
-        assert!(matches!(
-            rainbow,
-            Lights::On {
-                color: None,
-                brightness: Some(_),
-                ..
-            }
-        ));
+    fn options_that_do_not_agree_are_refused() {
+        for (json, is_correct) in [
+            (json!({ "color": "ff0000", "brightness": 50 }), true),
+            (json!({ "effect": "solid", "color": "ff0000" }), true),
+            (json!({ "effect": "breathing", "color": "ff0000" }), true),
+            (json!({ "effect": "breathing", "brightness": 50 }), false),
+            (json!({ "effect": "rainbow-mood", "brightness": 50 }), true),
+            (
+                json!({ "effect": "rainbow-mood", "color": "ff0000" }),
+                false,
+            ),
+            (json!({ "effect": "solid", "speed": 1 }), false),
+            (json!({ "effect": "twinkle", "color": "ff0000" }), true),
+            (
+                json!({ "effect": "twinkle", "color": "ff0000", "randomColors": true }),
+                false,
+            ),
+        ] {
+            let data = request(json!({ "on": json })).data();
+            assert_eq!(data.is_ok(), is_correct, "{json}");
+        }
+        for incorrect in [
+            json!({ "on": { "effect": "disco" } }),
+            json!({ "on": { "color": "red" } }),
+            json!({ "on": { "brightness": 0 } }),
+            json!({ "on": { "speed": 5 } }),
+        ] {
+            assert!(serde_json::from_value::<LightRequest>(incorrect).is_err());
+        }
+    }
 
-        answer[0] = 3;
-        assert_eq!(parse(&answer), None);
+    #[test]
+    fn options_without_an_effect_change_the_current_effect() {
+        let change = |json| match request(json!({ "on": json })) {
+            LightRequest::On(change) => change,
+            other => panic!("{other:?}"),
+        };
+        assert!(!change(json!({})).needs_current_effect());
+        assert!(!change(json!({ "brightness": 5 })).needs_current_effect());
+        assert!(!change(json!({ "effect": "snake", "speed": 2 })).needs_current_effect());
+
+        // The snake moves in the opposite direction with the second speed.
+        let snake = Lights::from_data([0, 1, 5, 0, 255, 255, 3]);
+        let faster = change(json!({ "speed": 3 }));
+        assert!(faster.needs_current_effect());
+        let complete = faster.with_current_effect(snake).unwrap();
+        let expected = json!({ "effect": "snake", "speed": 3, "direction": "reverse" });
+        assert_eq!(complete, change(expected));
+
+        let solid = Lights::from_data([0, 1, 1, 0, 255, 255, 0]);
+        let refused = LightRequest::On(faster.with_current_effect(solid).unwrap()).data();
+        assert!(matches!(refused, Err(LightsError::Style(_))));
+        let unknown = Lights::from_data([0, 1, 99, 0, 255, 255, 0]);
+        assert!(faster.with_current_effect(unknown).is_err());
+    }
+
+    #[test]
+    fn an_answer_tells_the_lights() {
+        for (data, expected) in [
+            ([0, 0, 0, 85, 255, 255, 0], json!({ "power": "off" })),
+            (
+                [0, 1, 1, 85, 255, 255, 0],
+                json!({ "power": "on", "effect": "solid", "color": "00ff00", "brightness": 100 }),
+            ),
+            (
+                [0, 1, 2, 85, 255, 255, 3],
+                json!({ "power": "on", "effect": "breathing", "speed": 4, "color": "00ff00" }),
+            ),
+            (
+                [0, 1, 4, 85, 255, 51, 1],
+                json!({
+                    "power": "on", "effect": "rainbow-swirl", "speed": 1, "direction": "reverse",
+                    "brightness": 20
+                }),
+            ),
+            (
+                [0, 1, 11, 85, 255, 255, 5],
+                json!({
+                    "power": "on", "effect": "twinkle", "speed": 3, "randomColors": true,
+                    "brightness": 100
+                }),
+            ),
+            (
+                [0, 1, 99, 85, 255, 255, 5],
+                json!({ "power": "on", "color": "00ff00", "brightness": 100 }),
+            ),
+        ] {
+            let answer = report(COMMAND, &data);
+            let lights = parse(&answer[1..]).map(Lights::from_data).unwrap();
+            assert_eq!(serde_json::to_value(lights).unwrap(), expected);
+        }
+        assert_eq!(parse(&report(COMMAND - 1, &[0; 7])[1..]), None);
         assert_eq!(parse(&[]), None);
         assert_eq!(parse(b"\x04StackKey\0\0"), None);
     }
@@ -588,11 +597,9 @@ mod tests {
         let keymap = include_str!("../../../firmware/keymap.c").replace("\r\n", "\n");
         assert_eq!(COMMAND, crate::Command::AppStops as u8 + 1);
         assert!(keymap.contains("COMMAND_APP_STOPS, COMMAND_LIGHTS }"));
-        assert!(
-            keymap.contains(
-                "{ CHANGES, POWER, EFFECT, HUE, SATURATION, BRIGHTNESS, LIGHT_DATA_SIZE }"
-            )
-        );
+        assert!(keymap.contains(
+            "{ CHANGES, POWER, EFFECT, HUE, SATURATION, BRIGHTNESS, VARIANT, LIGHT_DATA_SIZE }"
+        ));
         assert!(keymap.contains(&format!(
             "{{ CHANGE_POWER = {CHANGE_POWER}, CHANGE_EFFECT = {CHANGE_EFFECT}, CHANGE_COLOR = {CHANGE_COLOR}, CHANGE_BRIGHTNESS = {CHANGE_BRIGHTNESS} }}"
         )));
@@ -611,7 +618,6 @@ mod tests {
         assert_eq!(modes, names);
         for (index, effect) in Effect::ALL.into_iter().enumerate() {
             assert_eq!(effect as usize, index + 1);
-            assert_eq!(effect.name().parse(), Ok(effect));
         }
     }
 }

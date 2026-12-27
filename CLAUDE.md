@@ -24,8 +24,10 @@ The pad sends these codes only while `link.rs` tells it each second that the app
 this, it does play/pause, copy and paste. The commands in `keymap.c` and
 `stackkey-device` must be the same.
 
-Path of a light command: `stackkey-cli lights` → `stackkey-device/src/lights.rs` → `keymap.c`, which
-answers with the lights. The app has no part in this.
+Path of a light command: `stackkey-cli lights`, or `lightsPanel.ts` → `commands.rs` →
+`stackkey-device/src/lights.rs` → `keymap.c`, which answers with the lights. The command line does
+not need the app. `effect.rs` has the options of each effect, and `ui/src/effects.json` must
+have the same list.
 
 Path of `stackkey-cli run`, `stop`, `settings` and `keyboard setup`: `ask.rs` → a file in
 `mailbox.rs` → `remote.rs` in the app → an answer file.

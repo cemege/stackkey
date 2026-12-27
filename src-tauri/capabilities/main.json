@@ -12,6 +12,7 @@
     "allow-stop-task",
     "allow-pick-path",
     "allow-change-settings",
+    "allow-request-lights",
     "allow-take-setup-request",
     "allow-open-firmware-folder",
     "allow-start-flash",

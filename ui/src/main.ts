@@ -5,7 +5,8 @@ import { Editor } from "./editor";
 import { openGuide } from "./guide";
 import { icon, setIcon } from "./icons";
 import { LANGUAGES, setLanguage, t } from "./language";
-import { LightMenu } from "./lightMenu";
+import type { Light } from "./light";
+import { openLights } from "./lightWindow";
 import { LEGEND_FONT } from "./scene/keycap";
 import { loadParts } from "./scene/parts";
 import { Stage } from "./scene/stage";
@@ -45,13 +46,24 @@ async function start(): Promise<void> {
     plug: (connected) => sound.plug(connected),
   });
   let save = 0;
-  const lightMenu = new LightMenu(light, (modelLight) => {
+  const changeModel = (modelLight: Light) => {
     state.settings.modelLight = modelLight;
     stage.setLight(modelLight);
     // The slider sends many colors. Save only the last one.
     clearTimeout(save);
     save = window.setTimeout(() => api.changeSettings({ modelLight }).catch((error: unknown) => complain(String(error))), 300);
-  });
+  };
+  const lightButton = h("button", { type: "button", className: "chip" });
+  /** Shows the light of the model in the open window. */
+  let showModelLight: (light: Light) => void = () => {};
+  lightButton.onclick = () => {
+    showModelLight = openLights({
+      model: state.settings.modelLight,
+      changeModel,
+      request: api.requestLights,
+      openSetup: () => void openSetup(),
+    });
+  };
   const editor = new Editor(state.macos, {
     save: async (key, task) => {
       await api.save(key, task);
@@ -109,7 +121,7 @@ async function start(): Promise<void> {
   status.onclick = openSetup;
   /** Opens the setup if a different program asked for it. */
   const askSetup = async () => {
-    if ((await api.takeSetupRequest()) && !document.querySelector("dialog.guide:not(.approval)")) await openSetup();
+    if ((await api.takeSetupRequest()) && !document.querySelector("dialog.guide:not(.approval, .lights)")) await openSetup();
   };
 
   const mute = h("button", { type: "button", className: "chip" });
@@ -158,14 +170,14 @@ async function start(): Promise<void> {
     setIcon(reset, "reset", t("view.reset"));
     showStatus();
     showSound();
-    lightMenu.translate();
+    setIcon(lightButton, "light", t("light.button"));
     editor.translate();
   };
   /** Shows the settings that a different program changed. */
   const showSettings = async () => {
     state.settings = (await api.state()).settings;
     sound.enabled = state.settings.sound;
-    lightMenu.set(state.settings.modelLight);
+    showModelLight(state.settings.modelLight);
     stage.setLight(state.settings.modelLight);
     translate();
   };
@@ -226,7 +238,7 @@ async function start(): Promise<void> {
   };
 
   ui.append(
-    h("header", { className: "bar" }, h("h1", {}, "StackKey"), h("div", {}, reset, lightMenu.element, mute, languageButton, status)),
+    h("header", { className: "bar" }, h("h1", {}, "StackKey"), h("div", {}, reset, lightButton, mute, languageButton, status)),
     dockBar,
     editor.element,
     toast,

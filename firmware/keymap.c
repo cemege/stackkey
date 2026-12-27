@@ -118,17 +118,23 @@ static const uint8_t EFFECTS[] PROGMEM = {
     RGBLIGHT_MODE_TWINKLE,
 };
 
+// Returns the first QMK mode of an effect, or of the end of the list.
+static uint8_t first_mode(uint8_t effect) {
+    return effect > sizeof(EFFECTS) ? RGBLIGHT_MODES + 1 : pgm_read_byte(&EFFECTS[effect - 1]);
+}
+
 // Returns the number of the effect, or 0 if the lights are off.
 static uint8_t current_effect(void) {
     uint8_t mode   = rgblight_get_mode();
     uint8_t effect = 0;
-    while (effect < sizeof(EFFECTS) && pgm_read_byte(&EFFECTS[effect]) <= mode) effect++;
+    while (effect < sizeof(EFFECTS) && first_mode(effect + 1) <= mode) effect++;
     return effect;
 }
 
 // The data of COMMAND_LIGHTS, after COMMAND_TEXT. The answer has the same positions, but
-// CHANGES is 0. A command without changes only gets the answer.
-enum light_data { CHANGES, POWER, EFFECT, HUE, SATURATION, BRIGHTNESS, LIGHT_DATA_SIZE };
+// CHANGES is 0. A command without changes only gets the answer. VARIANT selects one of the
+// QMK modes of the effect. It starts at 0 and CHANGE_EFFECT applies also to it.
+enum light_data { CHANGES, POWER, EFFECT, HUE, SATURATION, BRIGHTNESS, VARIANT, LIGHT_DATA_SIZE };
 enum light_changes { CHANGE_POWER = 1, CHANGE_EFFECT = 2, CHANGE_COLOR = 4, CHANGE_BRIGHTNESS = 8 };
 
 // A change of the effect, the color or the brightness also sets the lights to on.
@@ -140,8 +146,10 @@ static void change_lights(const uint8_t *data) {
         return;
     }
     if (!rgblight_is_enabled()) rgblight_enable_noeeprom();
-    if ((changes & CHANGE_EFFECT) && data[EFFECT] >= 1 && data[EFFECT] <= sizeof(EFFECTS)) {
-        rgblight_mode_noeeprom(pgm_read_byte(&EFFECTS[data[EFFECT] - 1]));
+    uint8_t effect = data[EFFECT];
+    if ((changes & CHANGE_EFFECT) && effect >= 1 && effect <= sizeof(EFFECTS)) {
+        uint8_t first = first_mode(effect);
+        if (data[VARIANT] < first_mode(effect + 1) - first) rgblight_mode_noeeprom(first + data[VARIANT]);
     }
     bool color      = changes & CHANGE_COLOR;
     bool brightness = changes & CHANGE_BRIGHTNESS;
@@ -152,12 +160,14 @@ static void change_lights(const uint8_t *data) {
 }
 
 static void read_lights(uint8_t *data) {
+    uint8_t effect   = current_effect();
     data[CHANGES]    = 0;
     data[POWER]      = rgblight_is_enabled();
-    data[EFFECT]     = current_effect();
+    data[EFFECT]     = effect;
     data[HUE]        = rgblight_get_hue();
     data[SATURATION] = rgblight_get_sat();
     data[BRIGHTNESS] = rgblight_get_val();
+    data[VARIANT]    = effect ? rgblight_get_mode() - first_mode(effect) : 0;
 }
 
 void raw_hid_receive(uint8_t *data, uint8_t length) {
