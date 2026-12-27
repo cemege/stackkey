@@ -30,7 +30,7 @@
   "error.unreadablePath": "Dosya yolu okunamadı.",
   "error.start": "StackKey açılamadı: {error}",
 
-  "stage.label": "Üç tuşlu klavyenin 3 boyutlu modeli. Sürükleyerek çevir, düzenlemek için bir tuşa tıkla.",
+  "stage.label": "Üç tuşlu klavyenin 3 boyutlu modeli. Sürükleyerek çevir, kabloyu tutup çek, fare tekerleğiyle yakınlaştır, düzenlemek için bir tuşa tıkla.",
   "status.ready": "Klavye bağlı",
   "status.setup": "Kurulum gerekiyor",
   "status.missing": "Klavye bulunamadı",
@@ -51,7 +51,7 @@
   "color.green": "Yeşil",
   "color.white": "Beyaz",
   "view.reset": "Düzelt",
-  "view.resetHint": "Klavyeyi ilk duruşuna döndür",
+  "view.resetHint": "Klavyeyi ilk duruşuna ve boyutuna döndür",
   "dock.label": "Tuşlar",
 
   "editor.titleLogo": "Stack Overflow tuşu",

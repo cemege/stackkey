@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, Color, DirectionalLight, DoubleSide,
-  Group, HalfFloatType, Mesh, MeshBasicMaterial, NeutralToneMapping, PCFSoftShadowMap, PerspectiveCamera, PMREMGenerator,
+  Group, HalfFloatType, Mesh, MeshBasicMaterial, NeutralToneMapping, PCFSoftShadowMap, PerspectiveCamera, Plane, PMREMGenerator,
   Quaternion, Raycaster, RingGeometry, Scene, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
@@ -12,10 +12,12 @@ import { hueAt, type Light } from "../light";
 import { PAD_KEYS, type PadKey } from "../types";
 import { createBody, SWITCH, type Body } from "./body";
 import { createKeycap, type Keycap } from "./keycap";
+import type { Hold } from "./cable";
 import type { Parts } from "./parts";
 import { createSpace } from "./space";
 import { Spring } from "./spring";
 import { createStudio } from "./studio";
+import { zoomBy } from "./zoom";
 
 /** Key travel: 3.6 mm. */
 const TRAVEL = 0.19;
@@ -63,7 +65,10 @@ interface Handlers {
   press(key: PadKey, down: boolean): void;
 }
 
-/** Shows the pad in space. A drag turns the pad. A click on a key selects it. */
+/**
+ * Shows the pad in space. A drag turns the pad or pulls the cable. The wheel
+ * changes the zoom. A click on a key selects it.
+ */
 export class Stage {
   readonly #renderer: WebGLRenderer;
   readonly #composer: EffectComposer;
@@ -81,6 +86,10 @@ export class Stage {
   readonly #zoom = new Spring(1, 60, 14);
   readonly #kick = new Spring(0, 90, 9);
   readonly #tip = new Spring(0, 90, 9);
+  /** The zoom that the user selects with the wheel. */
+  #near = 1;
+  /** The part of the cable that the user holds. It moves on a plane that faces the camera. */
+  #held: { along: number; plane: Plane } | null = null;
   #home: Quaternion | null = null;
   #flash = 0;
   #light: Light;
@@ -149,8 +158,8 @@ export class Stage {
   /** Lifts the selected key and moves the pad away from the panel. */
   select(key: PadKey | null): void {
     for (const name of PAD_KEYS) this.#keys[name].lift.target = name === key ? 0.16 : 0;
-    this.#zoom.target = key ? 1.12 : 1;
     this.#panel = key ? 1 : 0;
+    this.#aim();
     this.#layout();
     if (key) this.faceFront();
   }
@@ -159,6 +168,13 @@ export class Stage {
   faceFront(): void {
     this.#spin.set(0, 0);
     this.#home = FRONT;
+  }
+
+  /** Turns the pad to its initial position and sets the initial zoom. */
+  resetView(): void {
+    this.#near = 1;
+    this.#aim();
+    this.faceFront();
   }
 
   press(key: PadKey, down: boolean): void {
@@ -205,6 +221,10 @@ export class Stage {
     canvas.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
       canvas.setPointerCapture(e.pointerId);
+      if (this.#grab(e)) {
+        canvas.style.cursor = "grabbing";
+        return;
+      }
       const key = this.#pick(e);
       this.#drag = { x: e.clientX, y: e.clientY, moved: false, key };
       this.#home = null;
@@ -212,6 +232,10 @@ export class Stage {
       if (key) this.#handlers.press(key, true);
     });
     canvas.addEventListener("pointermove", (e) => {
+      if (this.#held) {
+        this.#pull(e);
+        return;
+      }
       const drag = this.#drag;
       if (!drag) {
         canvas.style.cursor = this.#pick(e) ? "pointer" : "grab";
@@ -229,6 +253,8 @@ export class Stage {
       this.#spin.set(dx * 0.35, dy * 0.35).clampLength(0, 9);
     });
     const end = (cancelled: boolean) => {
+      this.#held = null;
+      this.#body.cable.rope.release();
       const drag = this.#drag;
       this.#drag = null;
       canvas.style.cursor = "grab";
@@ -239,14 +265,59 @@ export class Stage {
     canvas.addEventListener("pointerup", () => end(false));
     canvas.addEventListener("pointercancel", () => end(true));
     canvas.addEventListener("dblclick", (e) => {
-      if (!this.#pick(e)) this.faceFront();
+      if (!this.#pick(e) && !this.#cableAt(e)) this.resetView();
     });
+    canvas.addEventListener(
+      "wheel",
+      (e) => {
+        e.preventDefault();
+        this.#near = zoomBy(this.#near, e);
+        this.#aim();
+      },
+      { passive: false },
+    );
   }
 
-  #pick(e: MouseEvent): PadKey | null {
+  /** Sets the zoom from the wheel and from the panel. */
+  #aim(): void {
+    this.#zoom.target = this.#near * (this.#panel ? 1.12 : 1);
+  }
+
+  #ray(e: MouseEvent): Raycaster {
     const pointer = new Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
     const ray = new Raycaster();
     ray.setFromCamera(pointer, this.#camera);
+    return ray;
+  }
+
+  /** Finds the cable below the pointer, but not if the pad is in front of it. */
+  #cableAt(e: MouseEvent): Hold | null {
+    const caster = this.#ray(e);
+    const hold = this.#body.cable.find(caster.ray);
+    if (!hold) return null;
+    const pad = caster.intersectObject(this.#pad, true)[0];
+    return pad && pad.distance < hold.distance ? null : hold;
+  }
+
+  #grab(e: PointerEvent): boolean {
+    const hold = this.#cableAt(e);
+    if (!hold) return false;
+    const point = this.#ray(e).ray.at(hold.distance, new Vector3());
+    const facing = this.#camera.getWorldDirection(new Vector3());
+    this.#held = { along: hold.along, plane: new Plane().setFromNormalAndCoplanarPoint(facing, point) };
+    this.#body.cable.rope.grab(hold.along);
+    this.#home = null;
+    this.#spin.set(0, 0);
+    return true;
+  }
+
+  #pull(e: PointerEvent): void {
+    const point = this.#held && this.#ray(e).ray.intersectPlane(this.#held.plane, new Vector3());
+    if (point) this.#body.cable.pull(this.#held!.along, point);
+  }
+
+  #pick(e: MouseEvent): PadKey | null {
+    const ray = this.#ray(e);
     // Include the case. If not, the user can click a key that is behind it.
     const hit = ray.intersectObject(this.#pad, true)[0];
     return (hit?.object.userData.key as PadKey | undefined) ?? this.#parentKey(hit?.object.parent);
@@ -308,6 +379,8 @@ export class Stage {
     this.#pad.position.y = float + this.#kick.step(dt);
     this.#pad.position.z = this.#kick.value * 0.6;
     this.#pad.position.x = this.#tip.step(dt) * 0.4;
+
+    this.#body.cable.rope.step(dt, calm ? 30 : undefined);
 
     this.#flash *= Math.exp(-5 * dt);
     // A slow change of color is not motion. Thus it continues with reduced motion.

@@ -4,7 +4,7 @@ import {
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { acrylic, DEPTH, HEIGHT, NOTCH, WIDTH } from "./acrylic";
-import { createCable } from "./cable";
+import { createCable, type Cable } from "./cable";
 import type { Parts } from "./parts";
 
 /** Distance from the case to the bottom of the keycap. */
@@ -12,6 +12,7 @@ export const SWITCH = 0.31;
 
 export interface Body {
   group: Group;
+  cable: Cable;
   /** The present color of the lights. */
   light: Color;
   /**
@@ -121,8 +122,8 @@ export function createBody(parts: Parts): Body {
   add(new RoundedBoxGeometry(0.42, 0.12, 0.1, 5, 0.049), black, NOTCH.x, port, back + 0.08);
 
   const cable = createCable("#17181a");
-  cable.position.set(NOTCH.x, port, back);
-  group.add(cable);
+  cable.group.position.set(NOTCH.x, port, back);
+  group.add(cable.group);
 
   const housing = clear(light);
   const stem = new MeshPhysicalMaterial({ color: "#121316", roughness: 0.3 });
@@ -142,6 +143,7 @@ export function createBody(parts: Parts): Body {
 
   return {
     group,
+    cable,
     light,
     glow(hue, dt, boost) {
       // White uses the three lamps. Thus decrease it to the brightness of a color.
