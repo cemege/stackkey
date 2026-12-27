@@ -2,7 +2,7 @@ import { Vector3 } from "three";
 
 /** Number of points that control the shape of the cable. */
 export const NODES = 40;
-/** The first and the last points do not move. The ends of the cable are attached. */
+/** The first points move with the plug. The last points do not move. */
 const FIXED = 5;
 /** Largest distance that the user can pull the cable. */
 export const REACH = 2;
@@ -38,6 +38,8 @@ function weights(along: number): { first: number; w: [number, number, number, nu
 export class Rope {
   /** The distance of each point from its initial position. */
   readonly nodes = Array.from({ length: NODES }, () => new Vector3());
+  /** The distance of the plug from the port. */
+  readonly start = new Vector3();
   readonly #velocities = Array.from({ length: NODES }, () => new Vector3());
   readonly #target = new Vector3();
   readonly #force = new Vector3();
@@ -66,6 +68,7 @@ export class Rope {
 
   /** Calculates the next position. A high `damping` stops the swing. */
   step(dt: number, damping = 2.6): void {
+    for (let i = 0; i < FIXED; i++) this.nodes[i]!.copy(this.start);
     const slices = Math.max(1, Math.ceil(dt / 0.004));
     const h = dt / slices;
     for (let slice = 0; slice < slices; slice++) {

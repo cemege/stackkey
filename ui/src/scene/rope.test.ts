@@ -19,6 +19,15 @@ test("the cable follows the pointer, and its ends do not move", () => {
   expect(rope.offset(1).length()).toBe(0);
 });
 
+test("the cable follows its plug", () => {
+  const rope = new Rope();
+  rope.start.set(1, 0, 0);
+  for (let i = 0; i < 600; i++) rope.step(1 / 60);
+  expect(rope.offset(0).x).toBeCloseTo(1);
+  expect(rope.offset(0.15).x).toBeGreaterThan(0.2);
+  expect(rope.offset(1).length()).toBe(0);
+});
+
 test("the user cannot pull the cable farther than its reach", () => {
   expect(pulled(new Vector3(500, 0, 0)).offset(HELD).length()).toBeLessThanOrEqual(REACH);
 });

@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, Color, DirectionalLight, DoubleSide,
-  Group, HalfFloatType, Mesh, MeshBasicMaterial, NeutralToneMapping, PCFSoftShadowMap, PerspectiveCamera, Plane, PMREMGenerator,
+  Group, HalfFloatType, Mesh, MeshBasicMaterial, NeutralToneMapping, PCFSoftShadowMap, PerspectiveCamera, PMREMGenerator,
   Quaternion, Raycaster, RingGeometry, Scene, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
@@ -63,11 +63,13 @@ interface KeyState {
 interface Handlers {
   select(key: PadKey): void;
   press(key: PadKey, down: boolean): void;
+  /** The user pulled out the cable or connected it again. */
+  plug(connected: boolean): void;
 }
 
 /**
- * Shows the pad in space. A drag turns the pad or pulls the cable. The wheel
- * changes the zoom. A click on a key selects it.
+ * Shows the pad in space. A drag turns the pad, or pulls the cable or its
+ * plug. The wheel changes the zoom. A click on a key selects it.
  */
 export class Stage {
   readonly #renderer: WebGLRenderer;
@@ -88,8 +90,8 @@ export class Stage {
   readonly #tip = new Spring(0, 90, 9);
   /** The zoom that the user selects with the wheel. */
   #near = 1;
-  /** The part of the cable that the user holds. It moves on a plane that faces the camera. */
-  #held: { along: number; plane: Plane } | null = null;
+  /** The user holds the cable. */
+  #held = false;
   #home: Quaternion | null = null;
   #flash = 0;
   #light: Light;
@@ -102,7 +104,7 @@ export class Stage {
   #panelWidth = 380;
 
   constructor(canvas: HTMLCanvasElement, parts: Parts, light: Light, handlers: Handlers) {
-    this.#body = createBody(parts);
+    this.#body = createBody(parts, (connected) => handlers.plug(connected));
     this.#handlers = handlers;
     this.#light = light;
     this.#renderer = new WebGLRenderer({ canvas, powerPreference: "low-power" });
@@ -177,10 +179,11 @@ export class Stage {
     this.#home = FRONT;
   }
 
-  /** Turns the pad to its initial position and sets the initial zoom. */
+  /** Turns the pad to its initial position, sets the initial zoom and connects the cable. */
   resetView(): void {
     this.#near = 1;
     this.#aim();
+    this.#body.cable.plug.connect();
     this.faceFront();
   }
 
@@ -260,8 +263,8 @@ export class Stage {
       this.#spin.set(dx * 0.35, dy * 0.35).clampLength(0, 9);
     });
     const end = (cancelled: boolean) => {
-      this.#held = null;
-      this.#body.cable.rope.release();
+      this.#held = false;
+      this.#body.cable.release();
       const drag = this.#drag;
       this.#drag = null;
       canvas.style.cursor = "grab";
@@ -303,24 +306,21 @@ export class Stage {
     const hold = this.#body.cable.find(caster.ray);
     if (!hold) return null;
     const pad = caster.intersectObject(this.#pad, true)[0];
-    return pad && pad.distance < hold.distance ? null : hold;
+    return pad && pad.distance < caster.ray.origin.distanceTo(hold.point) ? null : hold;
   }
 
   #grab(e: PointerEvent): boolean {
     const hold = this.#cableAt(e);
     if (!hold) return false;
-    const point = this.#ray(e).ray.at(hold.distance, new Vector3());
-    const facing = this.#camera.getWorldDirection(new Vector3());
-    this.#held = { along: hold.along, plane: new Plane().setFromNormalAndCoplanarPoint(facing, point) };
-    this.#body.cable.rope.grab(hold.along);
+    this.#held = true;
+    this.#body.cable.grab(hold);
     this.#home = null;
     this.#spin.set(0, 0);
     return true;
   }
 
   #pull(e: PointerEvent): void {
-    const point = this.#held && this.#ray(e).ray.intersectPlane(this.#held.plane, new Vector3());
-    if (point) this.#body.cable.pull(this.#held!.along, point);
+    this.#body.cable.pull(this.#ray(e).ray, this.#camera.getWorldDirection(new Vector3()));
   }
 
   #pick(e: MouseEvent): PadKey | null {
@@ -387,7 +387,7 @@ export class Stage {
     this.#pad.position.z = this.#kick.value * 0.6;
     this.#pad.position.x = this.#tip.step(dt) * 0.4;
 
-    this.#body.cable.rope.step(dt, calm ? 30 : undefined);
+    this.#body.cable.step(dt, calm ? 30 : undefined);
 
     this.#flash *= Math.exp(-5 * dt);
     // A slow change of color is not motion. Thus it continues with reduced motion.

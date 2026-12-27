@@ -17,7 +17,7 @@ export interface Body {
   light: Color;
   /**
    * Moves the light color to a hue in degrees. `null` is white. `boost` makes the
-   * light brighter after a press.
+   * light brighter after a press. Without the cable there is no light.
    */
   glow(hue: number | null, dt: number, boost: number): void;
 }
@@ -73,8 +73,11 @@ function clear(light: Color): MeshPhysicalMaterial {
   return material;
 }
 
-/** Makes all parts other than the keycaps. The top of the case is at y = 0. */
-export function createBody(parts: Parts): Body {
+/**
+ * Makes all parts other than the keycaps. The top of the case is at y = 0.
+ * `plugged` tells if the cable is connected.
+ */
+export function createBody(parts: Parts, plugged: (connected: boolean) => void): Body {
   const group = new Group();
   const add = (geometry: BufferGeometry, material: Material, x: number, y: number, z: number) => {
     const mesh = new Mesh(geometry, material);
@@ -121,7 +124,7 @@ export function createBody(parts: Parts): Body {
   add(new RoundedBoxGeometry(0.47, 0.17, 0.26, 5, 0.08), steel, NOTCH.x, port, back + 0.17);
   add(new RoundedBoxGeometry(0.42, 0.12, 0.1, 5, 0.049), black, NOTCH.x, port, back + 0.08);
 
-  const cable = createCable("#17181a");
+  const cable = createCable("#17181a", plugged);
   cable.group.position.set(NOTCH.x, port, back);
   group.add(cable.group);
 
@@ -147,9 +150,10 @@ export function createBody(parts: Parts): Body {
     light,
     glow(hue, dt, boost) {
       // White uses the three lamps. Thus decrease it to the brightness of a color.
-      if (hue === null) target.setScalar(0.5);
+      if (!cable.plug.connected) target.setScalar(0);
+      else if (hue === null) target.setScalar(0.5);
       else target.setHSL(hue / 360, 1, 0.5, SRGBColorSpace);
-      base = base ? base.lerp(target, 1 - Math.exp(-6 * dt)) : target.clone();
+      base = base ? base.lerp(target, 1 - Math.exp((cable.plug.connected ? -6 : -22) * dt)) : target.clone();
       light.copy(base).multiplyScalar(1 + boost * 0.9);
       for (const lamp of lamps) {
         lamp.color.copy(light);
