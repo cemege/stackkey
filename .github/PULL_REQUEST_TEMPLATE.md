@@ -1,7 +1,7 @@
-<!-- The title becomes the commit on main, so say what changes: "Keep the window position after a restart" -->
+<!-- The title becomes the commit on main. Write it as an instruction: "Keep the window position after a restart". -->
 
 ## What changes and why
 
-## How it was tested
+## How you tested it
 
-<!-- Name the system you tried it on (Windows or macOS), and whether you used a real macropad. -->
+<!-- Give the system (Windows or macOS). Tell us if you used a real macropad. -->
