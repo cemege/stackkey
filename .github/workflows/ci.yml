@@ -2,6 +2,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
 
 defaults:
@@ -11,31 +12,86 @@ defaults:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            rust-targets: x86_64-pc-windows-msvc
+            installer: nsis/*-setup.exe
+          - os: macos-latest
+            # One download for both Apple silicon and Intel Macs.
+            target: universal-apple-darwin
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+            installer: dmg/*.dmg
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: ui/package-lock.json
-      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --target ${{ matrix.rust-targets }} && rustup default stable
       - run: npm --prefix ui ci
       - run: npm --prefix ui test
       - run: npm --prefix ui run build
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
-      - run: ui/node_modules/.bin/tauri build
-      - uses: actions/upload-artifact@v4
+      - run: ui/node_modules/.bin/tauri build --target ${{ matrix.target }}
+      - name: Install and start the app (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Get-Item target/${{ matrix.target }}/release/bundle/${{ matrix.installer }}
+          $install = Start-Process $setup -ArgumentList '/S' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "The installer exited with $($install.ExitCode)" }
+          $app = Start-Process "$env:LOCALAPPDATA\StackKey\stackkey.exe" -PassThru
+          Start-Sleep 10
+          if ($app.HasExited) { throw "The app exited with $($app.ExitCode)" }
+          Stop-Process $app
+      - name: Open the disk image and start the app (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          # The image shows the license first, hence the "Y".
+          echo Y | PAGER=cat hdiutil attach -nobrowse -mountpoint /tmp/stackkey target/${{ matrix.target }}/release/bundle/${{ matrix.installer }} > /dev/null
+          cp -R /tmp/stackkey/StackKey.app /Applications/
+          hdiutil detach /tmp/stackkey
+          codesign --verify --deep --strict --verbose=2 /Applications/StackKey.app
+          lipo /Applications/StackKey.app/Contents/MacOS/stackkey -verify_arch arm64 x86_64
+          open /Applications/StackKey.app
+          sleep 10
+          pkill -x stackkey
+      - uses: actions/upload-artifact@v7
         with:
-          name: stackkey-${{ matrix.os }}
-          path: |
-            target/release/bundle/nsis/*.exe
-            target/release/bundle/dmg/*.dmg
+          name: stackkey-${{ runner.os }}
+          path: target/${{ matrix.target }}/release/bundle/${{ matrix.installer }}
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag matches the version in Cargo.toml
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - run: gh run download "$GITHUB_RUN_ID" --dir installers
+      - name: Create a draft release
+        run: >
+          gh release create "$GITHUB_REF_NAME" installers/*/*
+          --draft --verify-tag --generate-notes
+          --notes "How to install: https://github.com/$GITHUB_REPOSITORY#installing"

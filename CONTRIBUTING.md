@@ -35,6 +35,14 @@ app, and `types.ts`, `steps.ts` and `editor.ts` in the interface.
 CI runs the same checks on Windows and macOS. The Rust conventions are in
 [docs/rust-guidelines.md](docs/rust-guidelines.md).
 
+## Releasing
+
+1. Raise `version` in the root `Cargo.toml`, run `cargo check` to update `Cargo.lock`, and
+   merge that to `main`.
+2. Push a matching tag, such as `v0.2.0`. CI builds both installers and puts them on a draft
+   release.
+3. Try the installers, then publish the draft on GitHub.
+
 ## Licensing
 
 Contributions are licensed like the folder they are in: GPL-2.0-or-later for
