@@ -81,7 +81,10 @@ enum Reason {
     WrongModel,
     Timeout,
     /// The user did not permit the driver.
-    #[cfg_attr(not(any(windows, test)), expect(dead_code, reason = "only Windows asks"))]
+    #[cfg_attr(
+        not(any(windows, test)),
+        expect(dead_code, reason = "only Windows asks")
+    )]
     Permission,
     Driver,
     /// The app cannot use the bootloader. The old firmware is still there.
