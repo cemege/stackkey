@@ -19,6 +19,7 @@ with sample data. To test the full app, send F16, F17 or F18 from a key remapper
 | --- | --- |
 | `crates/stackkey-core` | Tasks, validation, storage. It does not call the operating system, thus it is easy to test. |
 | `crates/stackkey-cli` | Command line for AI agents. It proposes tasks and the user approves them in the app. |
+| `crates/stackkey-script` | Runs scripts and collects their output. Its tests run real scripts. |
 | `src-tauri` | Window, tray, global shortcuts, synthetic key presses |
 | `ui` | 3D scene and editor |
 | `firmware` | QMK keymap |

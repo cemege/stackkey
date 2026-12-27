@@ -17,12 +17,15 @@ export type MediaKey =
   | "volumeUp"
   | "volumeDown";
 
+export type ScriptLanguage = "powershell" | "shell" | "applescript" | "python";
+
 export type Step =
   | { type: "shortcut"; chord: Chord }
   | { type: "typeText"; text: string }
   | { type: "openUrl"; url: string }
   | { type: "openPath"; path: string }
   | { type: "runProgram"; program: string; args: string[] }
+  | { type: "runScript"; language: ScriptLanguage; source: string; timeoutSeconds: number }
   | { type: "media"; key: MediaKey }
   | { type: "wait"; ms: number };
 
@@ -58,6 +61,16 @@ export interface KeyEvent {
   down: boolean;
 }
 
+/** The text that one script step wrote. */
+export interface ScriptReport {
+  stdout: string;
+  stderr: string;
+  /** The script wrote more. This is only the end. */
+  cut: boolean;
+}
+
+/** `scripts` has one report for each script step that ran, in sequence. */
 export type TaskEvent =
-  | { status: "started" | "done"; key: PadKey }
-  | { status: "failed"; key: PadKey; message: string };
+  | { status: "started"; key: PadKey }
+  | { status: "done"; key: PadKey; scripts: ScriptReport[] }
+  | { status: "failed"; key: PadKey; message: string; scripts: ScriptReport[] };

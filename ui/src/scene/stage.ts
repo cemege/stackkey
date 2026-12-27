@@ -90,6 +90,7 @@ export class Stage {
   #last = 0;
   #slow = 0;
   #panel = 0;
+  #panelWidth = 380;
 
   constructor(canvas: HTMLCanvasElement, parts: Parts, light: Light, handlers: Handlers) {
     this.#body = createBody(parts);
@@ -153,6 +154,12 @@ export class Stage {
     this.#panel = key ? 1 : 0;
     this.#layout();
     if (key) this.faceFront();
+  }
+
+  /** The model stays in the center of the area next to the panel. */
+  set panelWidth(width: number) {
+    this.#panelWidth = width;
+    this.#layout();
   }
 
   /** Turns the pad to its initial position. */
@@ -272,7 +279,7 @@ export class Stage {
 
   /** Moves the pad to the center of the area that the panel does not use. */
   #layout(): void {
-    this.#shift.target = this.#panel * Math.min(0.5, 400 / innerWidth);
+    this.#shift.target = this.#panel * Math.min(0.5, (this.#panelWidth + 20) / innerWidth);
   }
 
   /** Decreases the resolution one time if there are less than 40 frames in a second. */

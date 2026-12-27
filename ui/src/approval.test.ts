@@ -7,8 +7,16 @@ test("the user sees each argument of a program", () => {
   expect(details({ ...step, args: [...step.args] }, false)).toEqual(["/bin/x", "a b", "--force"]);
 });
 
+test("the user sees the language, the time limit and the full source of a script", () => {
+  const source = `${"echo 1\n".repeat(500)}rm x\u200b`;
+  const [head, body] = details({ type: "runScript", language: "shell", source, timeoutSeconds: 45 }, true);
+  expect(head).toContain("Shell");
+  expect(head).toContain("45");
+  expect(body).toBe(source.replace("\u200b", "\\u{200b}"));
+});
+
 test("each type of step has details", () => {
-  for (const type of STEP_TYPES) expect(details(NEW_STEP[type](), false).length).toBeGreaterThan(0);
+  for (const type of STEP_TYPES) expect(details(NEW_STEP[type](false), false).length).toBeGreaterThan(0);
 });
 
 test("the shortcut uses the key names of the system", () => {

@@ -10,6 +10,7 @@ fn main() {
         "get_state",
         "save_task",
         "run_key",
+        "stop_task",
         "pick_path",
         "set_autostart",
         "set_language",

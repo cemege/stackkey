@@ -64,11 +64,40 @@ not accept unknown fields.
 | `openUrl` | `url`: an `http` or `https` address. |
 | `openPath` | `path`: the absolute path of an app, a file or a folder. The effect is the same as a double click. |
 | `runProgram` | `program`: the absolute path of a program. `args`: a list with a maximum of 32 arguments. There is no shell, so `~`, `*`, `$HOME` and pipes do not work. |
+| `runScript` | `language`: `powershell` (Windows), `shell` (bash, macOS), `applescript` (macOS) or `python` (Python 3, if the user installed it). `source`: the full text of the script, a maximum of 20000 characters. `timeoutSeconds`: 1 to 600. The default is 60. |
 | `media` | `key`: `playPause`, `next`, `previous`, `mute`, `volumeUp` or `volumeDown`. |
 | `wait` | `ms`: a maximum of 60000. |
 
 StackKey does not wait for the end of a program before the next step. Add a `wait` step if
 the next step needs the window of the program.
+
+## Scripts
+
+Use `runScript` when the other steps cannot do the work. Put the full source in the task,
+not the path of a script file. Then the user can read what they approve.
+
+- The next step starts when the script ends.
+- A script fails if its exit code is not zero. Then the task stops.
+- StackKey stops a script that is longer than its time limit.
+- The script starts in the home folder of the user.
+- You cannot run the script. Ask the user to click "Test" in StackKey and to tell you the
+  output or the error.
+
+```json
+{
+  "name": "Count downloads",
+  "steps": [
+    {
+      "type": "runScript",
+      "language": "python",
+      "source": "from pathlib import Path\nprint(len(list((Path.home() / 'Downloads').iterdir())))",
+      "timeoutSeconds": 10
+    }
+  ]
+}
+```
+
+## Programs
 
 A program on Windows:
 

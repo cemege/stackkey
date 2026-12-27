@@ -60,6 +60,12 @@ pub fn run_key(worker: State<'_, Worker>, key: PadKey) {
     worker.request(key);
 }
 
+/// Stops the task that runs now. Does nothing if there is no such task.
+#[tauri::command]
+pub fn stop_task(worker: State<'_, Worker>) {
+    worker.stop();
+}
+
 /// Opens the file dialog of the system and returns the path of the file.
 #[tauri::command(async)]
 pub fn pick_path(app: AppHandle, state: State<'_, AppState>) -> Result<Option<String>, String> {

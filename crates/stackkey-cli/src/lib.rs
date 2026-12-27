@@ -353,7 +353,7 @@ mod tests {
             .skip(1)
             .filter_map(|part| part.split("```").next())
             .collect();
-        assert_eq!(examples.len(), 3);
+        assert_eq!(examples.len(), 4);
         // Only the system that a path is for accepts the path.
         let foreign = if cfg!(windows) { "\"/" } else { ":\\\\" };
         for example in examples {

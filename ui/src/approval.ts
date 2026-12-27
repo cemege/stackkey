@@ -92,6 +92,12 @@ export function details(step: Step, macos: boolean): string[] {
       return [marked(step.path)];
     case "runProgram":
       return [step.program, ...step.args].map(marked);
+    case "runScript":
+      // The text of a script does not press keys. Thus its lines need no marks.
+      return [
+        `${t(`script.${step.language}`)}, ${t("field.scriptLimit")}: ${step.timeoutSeconds} ${t("field.seconds")}`,
+        visible(step.source),
+      ];
     case "media":
       return [t(`media.${step.key}`)];
     case "wait":

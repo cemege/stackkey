@@ -1,5 +1,6 @@
 use std::{
     fmt::Display,
+    mem,
     path::Path,
     process::{Command, Stdio},
     sync::mpsc,
@@ -11,18 +12,51 @@ use enigo::{
     Direction::{Click, Press, Release},
     Enigo, Key, Keyboard as _, NewConError, Settings,
 };
-use stackkey_core::{ActionError, Chord, Executor, KeyName, MediaKey, Modifier};
+use serde::Serialize;
+use stackkey_core::{ActionError, Chord, Executor, KeyName, MediaKey, Modifier, Script};
+use stackkey_script::{End, Output, RunError, StopSignal};
 use tauri::AppHandle;
+
+/// The text that one script step wrote. Only the window gets it. Do not write it
+/// to a log or a file, because it can contain private data.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ScriptReport {
+    stdout: String,
+    stderr: String,
+    cut: bool,
+}
+
+impl From<Output> for ScriptReport {
+    fn from(output: Output) -> Self {
+        Self {
+            stdout: output.stdout,
+            stderr: output.stderr,
+            cut: output.cut,
+        }
+    }
+}
 
 /// Does the steps on this computer.
 #[derive(Debug)]
 pub struct DesktopExecutor {
     app: AppHandle,
+    stop: StopSignal,
+    reports: Vec<ScriptReport>,
 }
 
 impl DesktopExecutor {
-    pub fn new(app: AppHandle) -> Self {
-        Self { app }
+    pub fn new(app: AppHandle, stop: StopSignal) -> Self {
+        Self {
+            app,
+            stop,
+            reports: Vec::new(),
+        }
+    }
+
+    /// Returns one report for each script step that ran, in sequence. Then the
+    /// list is empty for the next task.
+    pub fn take_reports(&mut self) -> Vec<ScriptReport> {
+        mem::take(&mut self.reports)
     }
 
     /// Runs `action` on the main thread and waits for its result. On macOS, only
@@ -120,9 +154,42 @@ impl Executor for DesktopExecutor {
         Ok(())
     }
 
-    fn wait(&mut self, duration: Duration) {
-        thread::sleep(duration);
+    fn run_script(&mut self, script: &Script) -> Result<(), ActionError> {
+        let run = match stackkey_script::run(script, &self.stop) {
+            Ok(run) => run,
+            Err(error) => {
+                self.reports.push(ScriptReport::default());
+                return Err(match error {
+                    RunError::NoInterpreter(language) => ActionError::NoInterpreter(language),
+                    RunError::Io(error) => system(error),
+                });
+            }
+        };
+        self.reports.push(run.output.into());
+        script_result(run.end, script)
     }
+
+    fn wait(&mut self, duration: Duration) -> Result<(), ActionError> {
+        if self.stop.wait(duration) {
+            Err(ActionError::Stopped)
+        } else {
+            Ok(())
+        }
+    }
+
+    fn is_stopped(&self) -> bool {
+        self.stop.wait(Duration::ZERO)
+    }
+}
+
+const fn script_result(end: End, script: &Script) -> Result<(), ActionError> {
+    Err(match end {
+        End::Exited(0) => return Ok(()),
+        End::Exited(code) => ActionError::ScriptFailed(code),
+        End::Killed => ActionError::ScriptKilled,
+        End::TimedOut => ActionError::ScriptTimeout(script.timeout_seconds),
+        End::Stopped => ActionError::Stopped,
+    })
 }
 
 const fn modifier(modifier: Modifier) -> Key {
@@ -165,5 +232,30 @@ const fn main_key(key: KeyName) -> Key {
         KeyName::End => Key::End,
         KeyName::PageUp => Key::PageUp,
         KeyName::PageDown => Key::PageDown,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use stackkey_core::ScriptLanguage;
+
+    use super::*;
+
+    #[test]
+    fn only_exit_code_zero_is_a_success() {
+        let script = Script {
+            language: ScriptLanguage::Python,
+            source: "a".into(),
+            timeout_seconds: 7,
+        };
+        for (end, result) in [
+            (End::Exited(0), Ok(())),
+            (End::Exited(2), Err(ActionError::ScriptFailed(2))),
+            (End::Killed, Err(ActionError::ScriptKilled)),
+            (End::TimedOut, Err(ActionError::ScriptTimeout(7))),
+            (End::Stopped, Err(ActionError::Stopped)),
+        ] {
+            assert_eq!(script_result(end, &script), result);
+        }
     }
 }

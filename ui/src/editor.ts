@@ -1,15 +1,19 @@
 import { chordFromEvent, chordLabels } from "./capture";
 import { h } from "./dom";
 import { t } from "./language";
-import { MEDIA_KEYS, needsFocus, NEW_STEP, STEP_TYPES, type StepType } from "./steps";
-import type { MediaKey, PadKey, Step, Task } from "./types";
+import { MEDIA_KEYS, needsFocus, NEW_STEP, scriptLanguages, STEP_TYPES, type StepType } from "./steps";
+import type { MediaKey, PadKey, ScriptLanguage, ScriptReport, Step, Task } from "./types";
 
 /** Time in which the user can click a different window before a test. */
 const HEAD_START = 2500;
+/** Most tasks end sooner. Then the "Stop" button does not appear. */
+const STOP_DELAY = 400;
 
 interface Handlers {
   save(key: PadKey, task: Task): Promise<void>;
   run(key: PadKey): void;
+  /** Stops the task that runs now. */
+  stop(): void;
   pickPath(): Promise<string | null>;
   close(): void;
   /** There is a new draft, or a draft is gone. */
@@ -23,8 +27,15 @@ export class Editor {
   readonly #macos: boolean;
   /** Changes that are not saved, for each key. They stay when the key changes. */
   readonly #drafts = new Map<PadKey, Task>();
+  /** What the scripts of each key wrote in the last run. */
+  readonly #reports = new Map<PadKey, ScriptReport[]>();
   #saved!: Task;
   #key: PadKey | null = null;
+  /** A task runs, and the user can stop it. */
+  #running = false;
+  #stopTimer = 0;
+  /** A test waits for its start. */
+  #waiting = false;
   #status = h("p", { className: "status", role: "status" });
   #save = h("button", { className: "primary", type: "submit" });
   #test = h("button", { type: "button" });
@@ -32,7 +43,7 @@ export class Editor {
   constructor(macos: boolean, handlers: Handlers) {
     this.#macos = macos;
     this.#handlers = handlers;
-    this.#test.onclick = () => this.#runTest();
+    this.#test.onclick = () => (this.#running ? this.#handlers.stop() : void this.#runTest());
   }
 
   get key(): PadKey | null {
@@ -65,9 +76,30 @@ export class Editor {
     return this.#drafts.has(key);
   }
 
-  /** Removes the changes that are not saved. Does not draw the panel again. */
+  /** Removes the changes that are not saved and the output of the old task. Does not draw the panel again. */
   discardDraft(key: PadKey): void {
     this.#drafts.delete(key);
+    this.#reports.delete(key);
+  }
+
+  /** Call this when a task starts, also after a press on the real key. */
+  taskStarted(): void {
+    clearTimeout(this.#stopTimer);
+    this.#stopTimer = window.setTimeout(() => this.#setRunning(true), STOP_DELAY);
+  }
+
+  taskEnded(key: PadKey, scripts: ScriptReport[]): void {
+    clearTimeout(this.#stopTimer);
+    this.#reports.set(key, scripts);
+    this.#setRunning(false);
+    if (this.#key !== key) return;
+    this.#showReports();
+    this.element.querySelector(".report:not(:empty)")?.scrollIntoView({ block: "nearest" });
+  }
+
+  #setRunning(running: boolean): void {
+    this.#running = running;
+    if (this.#key) this.#refreshButtons();
   }
 
   get #task(): Task {
@@ -81,6 +113,8 @@ export class Editor {
     if (JSON.stringify(task) === JSON.stringify(this.#saved)) this.#drafts.delete(this.#key!);
     else this.#drafts.set(this.#key!, task);
     this.#say("");
+    // The reports belong to positions, and this change can move the steps.
+    if (redraw) this.#reports.delete(this.#key!);
     if (redraw) this.#render();
     else this.#refreshButtons();
   }
@@ -88,8 +122,8 @@ export class Editor {
   #refreshButtons(): void {
     const dirty = this.hasDraft(this.#key!);
     this.#save.disabled = !dirty;
-    this.#test.disabled = dirty || this.#saved.steps.length === 0;
-    this.#test.title = dirty ? t("editor.saveFirst") : "";
+    this.#test.disabled = !this.#running && (this.#waiting || this.#task.steps.length === 0);
+    this.#test.textContent = t(this.#running ? "editor.stop" : dirty ? "editor.saveAndTest" : "editor.test");
     this.#handlers.changed();
   }
 
@@ -102,7 +136,6 @@ export class Editor {
     const key = this.#key!;
     const { name, steps } = this.#task;
     this.#save.textContent = t("editor.save");
-    this.#test.textContent = t("editor.test");
     const scroll = this.element.querySelector(".steps")?.scrollTop ?? 0;
 
     const close = h("button", { type: "button", className: "icon", aria: { label: t("editor.close") } }, "×");
@@ -121,7 +154,7 @@ export class Editor {
     );
     adder.onchange = () => {
       const type = adder.value as StepType;
-      this.#edit((task) => task.steps.push(NEW_STEP[type]()));
+      this.#edit((task) => task.steps.push(NEW_STEP[type](this.#macos)));
       const row = this.element.querySelector(".steps > li:last-child");
       row?.scrollIntoView({ block: "nearest" });
       row?.querySelector<HTMLElement>("input, textarea, select, .chord, .pick")?.focus();
@@ -143,36 +176,45 @@ export class Editor {
       void this.#submit(key);
     };
     this.element.replaceChildren(form);
+    this.#showReports();
     list.scrollTop = scroll;
     this.#refreshButtons();
   }
 
-  async #submit(key: PadKey): Promise<void> {
+  /** Saves the draft. Returns `true` if the panel shows the saved task. */
+  async #submit(key: PadKey): Promise<boolean> {
     const task = this.#drafts.get(key);
-    if (!task) return;
+    if (!task) return false;
     this.#save.disabled = true;
     try {
       await this.#handlers.save(key, task);
       // The user can type while the app writes the file. Keep these changes.
       if (this.#drafts.get(key) === task) this.#drafts.delete(key);
-      if (this.#key !== key) return;
+      if (this.#key !== key) return false;
       this.#saved = task;
       this.#say(t("editor.saved"));
     } catch (error) {
       if (this.#key === key) this.#say(String(error), true);
+      if (this.#key) this.#refreshButtons();
+      return false;
     }
-    if (this.#key) this.#refreshButtons();
+    this.#refreshButtons();
+    return true;
   }
 
-  #runTest(): void {
+  /** The app runs only saved tasks. Thus this function saves a draft first. */
+  async #runTest(): Promise<void> {
     const key = this.#key!;
+    if (this.hasDraft(key) && !(await this.#submit(key))) return;
     if (!needsFocus(this.#saved.steps)) {
       this.#handlers.run(key);
       return;
     }
-    this.#test.disabled = true;
+    this.#waiting = true;
+    this.#refreshButtons();
     this.#say(t("editor.testCountdown"));
     setTimeout(() => {
+      this.#waiting = false;
       this.#handlers.run(key);
       if (!this.#key) return;
       this.#say("");
@@ -233,6 +275,8 @@ export class Editor {
         const path = this.#pathField(step.program, (program) => this.#set(index, { ...step, program, args: parse() }, true));
         return h("div", { className: "stack" }, path, args);
       }
+      case "runScript":
+        return this.#scriptFields(step, index);
       case "media": {
         const select = h("select", { aria: { label: t("field.media") } }, ...MEDIA_KEYS.map((key) => h("option", { value: key }, t(`media.${key}`))));
         select.value = step.key;
@@ -248,6 +292,68 @@ export class Editor {
         return h("div", { className: "inline" }, input, t("field.seconds"));
       }
     }
+  }
+
+  #scriptFields(step: Extract<Step, { type: "runScript" }>, index: number): HTMLElement {
+    const change = (values: Partial<typeof step>) => {
+      step = { ...step, ...values };
+      this.#set(index, step);
+    };
+    const languages = scriptLanguages(this.#macos);
+    // The settings can come from a different system.
+    if (!languages.includes(step.language)) languages.push(step.language);
+    const language = h("select", { aria: { label: t("field.scriptLanguage") } }, ...languages.map((name) => h("option", { value: name }, t(`script.${name}`))));
+    language.value = step.language;
+    language.onchange = () => change({ language: language.value as ScriptLanguage });
+
+    const source = h("textarea", {
+      className: "source", value: step.source, rows: 8, wrap: "off", spellcheck: false, autocapitalize: "off",
+      placeholder: t("field.script"), aria: { label: t("field.script") },
+    });
+    source.oninput = () => change({ source: source.value });
+    source.onkeydown = (event) => {
+      // Shift+Tab goes to the previous field. Thus the keyboard is not caught here.
+      if (event.key !== "Tab" || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return;
+      event.preventDefault();
+      source.setRangeText("    ", source.selectionStart, source.selectionEnd, "end");
+      change({ source: source.value });
+    };
+
+    const limit = h("input", { type: "number", min: "1", max: "600", step: "1", value: String(step.timeoutSeconds), aria: { label: t("field.scriptLimit") } });
+    limit.oninput = () => {
+      if (limit.valueAsNumber >= 0) change({ timeoutSeconds: Math.round(limit.valueAsNumber) });
+    };
+    return h(
+      "div",
+      { className: "stack script" },
+      language,
+      source,
+      h("div", { className: "report" }),
+      h("div", { className: "inline" }, t("field.scriptLimit"), limit, t("field.seconds")),
+      h("small", {}, t("field.scriptWarning")),
+    );
+  }
+
+  /** Shows the output of the last run below each script. */
+  #showReports(): void {
+    const reports = this.#reports.get(this.#key!) ?? [];
+    this.element.querySelectorAll(".report").forEach((place, i) => {
+      const report = reports[i];
+      if (!report) return place.replaceChildren();
+      const { stdout, stderr, cut } = report;
+      const output = h(
+        "pre",
+        { tabIndex: 0, aria: { label: t("script.output") } },
+        stdout,
+        stderr !== "" && h("span", { className: "failed" }, stderr),
+      );
+      place.replaceChildren(
+        h("small", {}, t(stdout || stderr ? "script.output" : "script.noOutput")),
+        ...(stdout || stderr ? [output] : []),
+        ...(cut ? [h("small", {}, t("script.cut"))] : []),
+      );
+      output.scrollTop = output.scrollHeight;
+    });
   }
 
   #pathField(path: string, set: (path: string) => void): HTMLElement {
