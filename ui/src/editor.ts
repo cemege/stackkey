@@ -76,6 +76,12 @@ export class Editor {
     return this.#drafts.has(key);
   }
 
+  /** Removes the changes that are not saved and the output of the old task. Does not draw the panel again. */
+  discardDraft(key: PadKey): void {
+    this.#drafts.delete(key);
+    this.#reports.delete(key);
+  }
+
   /** Call this when a task starts, also after a press on the real key. */
   taskStarted(): void {
     clearTimeout(this.#stopTimer);

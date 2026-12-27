@@ -44,6 +44,8 @@ fn main() -> ExitCode {
             commands::set_autostart,
             commands::set_language,
             commands::open_firmware_folder,
+            commands::show_proposals,
+            commands::answer_proposal,
         ])
         .setup(|app| {
             let handle = app.handle();

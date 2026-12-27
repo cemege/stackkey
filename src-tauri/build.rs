@@ -15,6 +15,8 @@ fn main() {
         "set_autostart",
         "set_language",
         "open_firmware_folder",
+        "show_proposals",
+        "answer_proposal",
     ]);
     if let Err(error) =
         tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))

@@ -7,6 +7,7 @@
 
 mod chord;
 mod config;
+mod proposal;
 mod runner;
 mod script;
 mod store;
@@ -14,6 +15,7 @@ mod task;
 
 pub use chord::{Chord, KeyName, Modifier};
 pub use config::{Config, PadKey};
+pub use proposal::{Decision, Inbox, Proposal, ProposalError, ProposalStatus};
 pub use runner::{ActionError, Executor, StepError, run_task};
 pub use script::{Script, ScriptLanguage};
 pub use store::{LoadOutcome, Store, StoreError};

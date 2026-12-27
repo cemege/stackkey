@@ -38,6 +38,7 @@
   "error.closing": "Uygulama kapanıyor.",
   "error.unreadablePath": "Dosya yolu okunamadı.",
   "error.start": "StackKey açılamadı: {error}",
+  "error.oldProposal": "Bu öneri artık geçerli değil. Bu pencereyi kapatıp yeniden bak.",
 
   "stage.label": "Üç tuşlu klavyenin 3 boyutlu modeli. Sürükleyerek çevir, kabloyu tutup çek, fare tekerleğiyle yakınlaştır, düzenlemek için bir tuşa tıkla.",
   "status.ready": "Klavye bağlı",
@@ -130,5 +131,21 @@
   "guide.step4": "Işıklar yanıyorsa klavye takılıyken altındaki küçük delikten bir ataşla reset düğmesine bas.",
   "guide.step5": "Toolbox cihazı görünce Flash'a bas, bitince klavyeyi çıkarıp tak.",
   "guide.openFolder": "Yazılım klasörünü aç",
-  "guide.autostart": "Bilgisayar açılınca arka planda başlat"
+  "guide.autostart": "Bilgisayar açılınca arka planda başlat",
+
+  "approval.title": "{key}: yeni görev",
+  "approval.intro": "Başka bir program, örneğin yapay zekâ agent'ın, bu tuşu değiştirmek istiyor. Tüm adımları oku. Yalnızca sen istediysen ve her adımın ne yaptığını biliyorsan onayla.",
+  "approval.new": "Yeni görev: {name}",
+  "approval.current": "Şu anki görev: {name}",
+  "approval.empty": "Tuş hiçbir şey yapmaz.",
+  "approval.draft": "Bu tuşta kaydetmediğin değişiklikler var. Yeni görevi onaylarsan silinirler.",
+  "approval.approve": "Onayla ve kaydet",
+  "approval.reject": "Reddet",
+  "approval.later": "Sonra karar ver",
+
+  "agent.title": "Yapay zekâ agent'ı kullan",
+  "agent.intro": "Terminal kullanabilen bir agent senin için görev hazırlayabilir. Ona bu metni ver. Agent görevlerini, içlerindeki metinler dahil okuyabilir. StackKey bir değişikliği kaydetmeden önce sana sorar.",
+  "agent.prompt": "Klavyemin üç tuşuna görev atamak için StackKey kullanıyorum. Görevleri şu programla okuyabilir ve değişiklik önerebilirsin: {path}. Önce \"guide\" parametresiyle çalıştır ve oradaki talimatlara uy.",
+  "agent.copy": "Metni kopyala",
+  "agent.copied": "Kopyalandı"
 }

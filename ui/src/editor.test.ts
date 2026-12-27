@@ -225,3 +225,13 @@ test("a test waits only when the task needs another window in front", () => {
   vi.advanceTimersByTime(3000);
   expect(handlers.run).toHaveBeenLastCalledWith("v");
 });
+
+test("an approved task replaces the draft", () => {
+  const { editor, type, find } = setup();
+  editor.open("c", task("Copy", wait(100)));
+  type("#task-name", "Draft");
+  editor.discardDraft("c");
+  editor.open("c", task("Approved", wait(1)));
+  expect(editor.hasDraft("c")).toBe(false);
+  expect(find<HTMLInputElement>("#task-name").value).toBe("Approved");
+});

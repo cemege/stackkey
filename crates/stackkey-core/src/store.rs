@@ -4,6 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use serde::Serialize;
 use tempfile::NamedTempFile;
 use thiserror::Error;
 
@@ -43,6 +44,9 @@ pub enum StoreError {
     /// It was not possible to write the settings as JSON.
     #[error("cannot write the settings: {0}")]
     Encode(#[from] serde_json::Error),
+    /// The content of the file is not correct.
+    #[error("the settings file is damaged; open StackKey to repair it")]
+    Damaged,
 }
 
 impl Store {
@@ -78,6 +82,30 @@ impl Store {
         }
     }
 
+    /// Reads the settings and does not change the disk. A program that only
+    /// shows the settings uses this function. Returns the initial settings if
+    /// there is no file.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if it is not possible to read the file, or if the file
+    /// is damaged.
+    pub fn read(&self) -> Result<Config, StoreError> {
+        for path in [&self.path, &self.path.with_file_name(OLD_FILE)] {
+            match fs::read(path) {
+                Ok(bytes) => {
+                    return serde_json::from_slice::<Config>(&bytes)
+                        .ok()
+                        .filter(Config::is_usable)
+                        .ok_or(StoreError::Damaged);
+                }
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Ok(Config::default())
+    }
+
     /// Writes the settings in one step. After a crash, the file is fully old or
     /// fully new.
     ///
@@ -85,16 +113,7 @@ impl Store {
     ///
     /// Returns an error if it is not possible to write the directory or the file.
     pub fn save(&self, config: &Config) -> Result<(), StoreError> {
-        let directory = self.path.parent().unwrap_or(Path::new("."));
-        fs::create_dir_all(directory)?;
-        // On Unix, only the current user can read a NamedTempFile. This is
-        // important, because the file contains the text of the tasks.
-        let mut file = NamedTempFile::new_in(directory)?;
-        serde_json::to_writer_pretty(&mut file, config)?;
-        file.flush()?;
-        file.as_file().sync_all()?;
-        file.persist(&self.path).map_err(|error| error.error)?;
-        Ok(())
+        write_atomically(&self.path, config)
     }
 
     /// Gives the settings file of the first builds its new name.
@@ -117,6 +136,20 @@ impl Store {
         }
         candidate
     }
+}
+
+/// Replaces a JSON file in one step. Makes its directory if there is none.
+pub(crate) fn write_atomically(path: &Path, value: &impl Serialize) -> Result<(), StoreError> {
+    let directory = path.parent().unwrap_or(Path::new("."));
+    fs::create_dir_all(directory)?;
+    // On Unix, only the current user can read a NamedTempFile. This is
+    // important, because the file contains the text of the tasks.
+    let mut file = NamedTempFile::new_in(directory)?;
+    serde_json::to_writer_pretty(&mut file, value)?;
+    file.flush()?;
+    file.as_file().sync_all()?;
+    file.persist(path).map_err(|error| error.error)?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -173,6 +206,33 @@ mod tests {
             backups.push(backup);
         }
         assert_ne!(backups[0], backups[1]);
+    }
+
+    #[test]
+    fn a_read_does_not_change_the_disk() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = Store::new(directory.path());
+        assert_eq!(store.read().unwrap(), Config::default());
+
+        let mut config = Config::default();
+        config
+            .set_task(
+                PadKey::V,
+                Task {
+                    name: "New".into(),
+                    steps: vec![],
+                },
+            )
+            .unwrap();
+        store.save(&config).unwrap();
+        let old = directory.path().join(OLD_FILE);
+        fs::rename(&store.path, &old).unwrap();
+        assert_eq!(store.read().unwrap(), config);
+        assert!(old.exists() && !store.path.exists());
+
+        fs::write(&store.path, "{ half").unwrap();
+        assert!(matches!(store.read(), Err(StoreError::Damaged)));
+        assert_eq!(fs::read_to_string(&store.path).unwrap(), "{ half");
     }
 
     #[cfg(unix)]

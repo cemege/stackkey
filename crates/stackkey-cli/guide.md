@@ -1,0 +1,122 @@
+# StackKey: instructions for AI agents
+
+StackKey gives a task to each of the three keys of a small keyboard. The keys are
+`logo` (left), `c` (middle) and `v` (right). A task has a name and a list of steps.
+When the user presses the key, StackKey does the steps in sequence.
+
+You can read the tasks and propose a new task. You cannot save or run a task. The user
+approves or rejects each proposal in the StackKey window.
+
+## Procedure
+
+1. Read the current task: `stackkey-cli show c`.
+2. Write the new task to a JSON file. The new task replaces the full task of the key.
+   Keep the steps that the user did not ask you to change.
+3. Tell the user what the task does. Tell them to look at the StackKey window.
+4. Propose the task: `stackkey-cli propose c --file task.json`.
+5. Read the status in the output and tell the user the result.
+
+`propose` opens the StackKey window and waits 60 seconds for the answer. Use
+`--wait SECONDS` for a different time. Use `--file -` to read the task from the
+standard input.
+
+| Status | Exit code | Meaning |
+| --- | --- | --- |
+| `approved` | 0 | StackKey saved the task. |
+| `rejected` | 3 | The user did not accept the task. Ask why. Do not propose it again without a change. |
+| `pending` | 4 | There is no answer yet. Use `stackkey-cli status ID` later. |
+| `unknown` | 5 | The id is not known, or a newer proposal for the same key replaced it. |
+
+Exit code 1 is an error. The error output gives the cause. Exit code 2 is an incorrect
+command line.
+
+## Rules
+
+- Do not change the settings file of StackKey. The app does not see the change and can
+  write over it.
+- Do not put a password, a token or other secret data in a task. StackKey keeps the tasks
+  as plain text.
+- Use only programs and files that are on the computer of the user. Find the absolute path
+  first.
+
+## Task format
+
+```json
+{
+  "name": "Start work",
+  "steps": [
+    { "type": "openUrl", "url": "https://github.com" },
+    { "type": "wait", "ms": 500 },
+    { "type": "shortcut", "chord": { "modifiers": ["primary"], "key": "L" } },
+    { "type": "typeText", "text": "Hello" },
+    { "type": "media", "key": "playPause" }
+  ]
+}
+```
+
+The name has a maximum of 40 characters. A task has a maximum of 20 steps. StackKey does
+not accept unknown fields.
+
+| Step | Fields |
+| --- | --- |
+| `shortcut` | `chord.modifiers`: a list of `primary`, `control`, `alt`, `shift`, `meta`. `primary` is Ctrl on Windows and Command on macOS. `chord.key`: `A` to `Z`, `0` to `9`, `F1` to `F12`, `Enter`, `Tab`, `Space`, `Escape`, `Backspace`, `Delete`, `ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight`, `Home`, `End`, `PageUp` or `PageDown`. |
+| `typeText` | `text`: a maximum of 5000 characters. StackKey types it in the active window. |
+| `openUrl` | `url`: an `http` or `https` address. |
+| `openPath` | `path`: the absolute path of an app, a file or a folder. The effect is the same as a double click. |
+| `runProgram` | `program`: the absolute path of a program. `args`: a list with a maximum of 32 arguments. There is no shell, so `~`, `*`, `$HOME` and pipes do not work. |
+| `runScript` | `language`: `powershell` (Windows), `shell` (bash, macOS), `applescript` (macOS) or `python` (Python 3, if the user installed it). `source`: the full text of the script, a maximum of 20000 characters. `timeoutSeconds`: 1 to 600. The default is 60. |
+| `media` | `key`: `playPause`, `next`, `previous`, `mute`, `volumeUp` or `volumeDown`. |
+| `wait` | `ms`: a maximum of 60000. |
+
+StackKey does not wait for the end of a program before the next step. Add a `wait` step if
+the next step needs the window of the program.
+
+## Scripts
+
+Use `runScript` when the other steps cannot do the work. Put the full source in the task,
+not the path of a script file. Then the user can read what they approve.
+
+- The next step starts when the script ends.
+- A script fails if its exit code is not zero. Then the task stops.
+- StackKey stops a script that is longer than its time limit.
+- The script starts in the home folder of the user.
+- You cannot run the script. Ask the user to click "Test" in StackKey and to tell you the
+  output or the error.
+
+```json
+{
+  "name": "Count downloads",
+  "steps": [
+    {
+      "type": "runScript",
+      "language": "python",
+      "source": "from pathlib import Path\nprint(len(list((Path.home() / 'Downloads').iterdir())))",
+      "timeoutSeconds": 10
+    }
+  ]
+}
+```
+
+## Programs
+
+A program on Windows:
+
+```json
+{
+  "name": "Open project",
+  "steps": [
+    { "type": "runProgram", "program": "C:\\Windows\\explorer.exe", "args": ["C:\\Projects"] }
+  ]
+}
+```
+
+A program on macOS:
+
+```json
+{
+  "name": "Open project",
+  "steps": [
+    { "type": "runProgram", "program": "/usr/bin/open", "args": ["-a", "Terminal", "/Applications"] }
+  ]
+}
+```
