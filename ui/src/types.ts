@@ -1,0 +1,53 @@
+// Mirrors the serde types in crates/stackkey-core.
+
+export const PAD_KEYS = ["logo", "c", "v"] as const;
+export type PadKey = (typeof PAD_KEYS)[number];
+
+export type Modifier = "primary" | "control" | "alt" | "shift" | "meta";
+export interface Chord {
+  modifiers: Modifier[];
+  key: string;
+}
+
+export type MediaKey =
+  | "playPause"
+  | "next"
+  | "previous"
+  | "mute"
+  | "volumeUp"
+  | "volumeDown";
+
+export type Step =
+  | { type: "shortcut"; chord: Chord }
+  | { type: "typeText"; text: string }
+  | { type: "openUrl"; url: string }
+  | { type: "openPath"; path: string }
+  | { type: "runProgram"; program: string; args: string[] }
+  | { type: "media"; key: MediaKey }
+  | { type: "wait"; ms: number };
+
+export interface Task {
+  name: string;
+  steps: Step[];
+}
+
+export type Config = { version: number } & Record<PadKey, Task>;
+/** "factory" still sends plain Ctrl, C and V and needs the one-time setup. */
+export type Device = "v1" | "v2" | "factory";
+
+export interface Snapshot {
+  config: Config;
+  notices: string[];
+  autostart: boolean;
+  device: Device | null;
+  macos: boolean;
+}
+
+export interface KeyEvent {
+  key: PadKey;
+  down: boolean;
+}
+
+export type TaskEvent =
+  | { status: "started" | "done"; key: PadKey }
+  | { status: "failed"; key: PadKey; message: string };

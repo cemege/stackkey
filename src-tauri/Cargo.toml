@@ -1,0 +1,28 @@
+[package]
+name = "stackkey"
+description = "Assign tasks to the three keys of the Drop + Stack Overflow macropad"
+version.workspace = true
+license = "GPL-3.0-or-later"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+enigo = { version = "0.6", default-features = false, features = ["x11rb"] }
+hidapi = { version = "2", default-features = false, features = ["linux-native"] }
+log = "0.4"
+open = { version = "5.4", features = ["shellexecute-on-windows"] }
+serde = { version = "1", features = ["derive"] }
+tauri = { version = "2.13", features = ["tray-icon"] }
+tauri-plugin-autostart = "2.7"
+tauri-plugin-dialog = "2.9"
+tauri-plugin-global-shortcut = "2.4"
+tauri-plugin-single-instance = "2.5"
+thiserror = "2"
+stackkey-core = { path = "../crates/stackkey-core" }
+
+[lints]
+workspace = true
