@@ -11,11 +11,11 @@ use windows_sys::Win32::{
         DI_ENUMSINGLEINF, DI_FLAGSEX_ALLOWEXCLUDEDDRVS, DICS_FLAG_GLOBAL, DIGCF_ALLCLASSES,
         DIGCF_PRESENT, DIREG_DEV, DiInstallDevice, HDEVINFO, SP_DEVINFO_DATA,
         SP_DEVINSTALL_PARAMS_W, SP_DRVINFO_DATA_V2_W, SP_DRVINFO_DETAIL_DATA_W, SPDIT_CLASSDRIVER,
-        SPDRP_HARDWAREID, SetupDiBuildDriverInfoList, SetupDiCreateDevRegKeyW,
+        SPDRP_CLASSGUID, SPDRP_HARDWAREID, SetupDiBuildDriverInfoList, SetupDiCreateDevRegKeyW,
         SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInfo, SetupDiEnumDriverInfoW,
         SetupDiGetClassDevsW, SetupDiGetDeviceInstallParamsW, SetupDiGetDeviceRegistryPropertyW,
         SetupDiGetDriverInfoDetailW, SetupDiRestartDevices, SetupDiSetDeviceInstallParamsW,
-        SetupDiSetSelectedDriverW,
+        SetupDiSetDeviceRegistryPropertyW, SetupDiSetSelectedDriverW,
     },
     Foundation::{ERROR_INSUFFICIENT_BUFFER, INVALID_HANDLE_VALUE},
     System::Registry::{REG_MULTI_SZ, RegCloseKey, RegSetValueExW},
@@ -28,6 +28,9 @@ const BOOTLOADER: &str = r"USB\VID_03EB&PID_2FF4";
 
 /// `winusb.inf` gives this identifier to its driver for all types of devices.
 const WINUSB_ID: &str = r"USB\MS_COMP_WINUSB";
+
+/// The device class of the driver in `winusb.inf`: "Universal Serial Bus devices".
+const WINUSB_CLASS: &str = "{88BAE032-5A81-49F0-BC3D-A4FF138216D6}";
 
 /// Programs find the device with this identifier. We made it for `StackKey`.
 const INTERFACE: &str = "{6c1f5bd4-3f0b-4f0e-9a53-0d7c2a8e41b6}";
@@ -57,12 +60,13 @@ impl InstallError {
         Self::Windows { function, source }
     }
 
-    /// An exit code for this error. The error code of Windows, if there is one.
+    /// An exit code for this error: the error code of Windows, or one of our own.
+    /// Windows does not use bit 29. Thus the two types cannot be confused.
     #[must_use]
     pub fn code(&self) -> i32 {
         match self {
-            Self::NoDevice => 2,
-            Self::NoDriver => 3,
+            Self::NoDevice => 0x2000_0001,
+            Self::NoDriver => 0x2000_0002,
             Self::Windows { source, .. } => source.raw_os_error().unwrap_or(1),
         }
     }
@@ -160,6 +164,7 @@ impl DeviceSet {
 
     /// Selects `WinUSB` for one device and starts the device again.
     fn bind(&self, device: &mut SP_DEVINFO_DATA) -> Result<(), InstallError> {
+        self.set_class(device)?;
         self.offer_only_winusb(device)?;
         let mut driver = self.winusb_driver(device)?;
         // SAFETY: `driver` comes from the driver list of this device.
@@ -186,6 +191,27 @@ impl DeviceSet {
         // SAFETY: the device is in the list.
         if unsafe { SetupDiRestartDevices(self.0, device) } == 0 {
             return Err(InstallError::last("SetupDiRestartDevices"));
+        }
+        Ok(())
+    }
+
+    /// Gives the class of `WinUSB` to the device. Windows offers only the drivers that
+    /// have the same class as the device. Thus a device that got a class from a
+    /// different driver has no `WinUSB` in its list.
+    fn set_class(&self, device: &mut SP_DEVINFO_DATA) -> Result<(), InstallError> {
+        let class = wide(WINUSB_CLASS.as_ref());
+        // SAFETY: the device is in the list, and the size of the text is in bytes.
+        let changed = unsafe {
+            SetupDiSetDeviceRegistryPropertyW(
+                self.0,
+                device,
+                SPDRP_CLASSGUID,
+                class.as_ptr().cast(),
+                size_of_val(class.as_slice()) as u32,
+            )
+        };
+        if changed == 0 {
+            return Err(InstallError::last("SetupDiSetDeviceRegistryProperty"));
         }
         Ok(())
     }
@@ -353,7 +379,6 @@ mod tests {
         Win32::Devices::DeviceAndDriverInstallation::{
             DICD_GENERATE_ID, DIF_REGISTERDEVICE, DIF_REMOVE, SPDRP_SERVICE,
             SetupDiCallClassInstaller, SetupDiCreateDeviceInfoList, SetupDiCreateDeviceInfoW,
-            SetupDiSetDeviceRegistryPropertyW,
         },
         core::GUID,
     };
