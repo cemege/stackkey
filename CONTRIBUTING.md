@@ -32,6 +32,11 @@ app, and `types.ts`, `steps.ts` and `editor.ts` in the interface.
     cargo test --workspace
     npm --prefix ui run check && npm --prefix ui test
 
+If you changed the Rust dependencies, also update the licence list that ships with the
+app (`cargo install cargo-about --locked --features cli` once):
+
+    cargo about generate --frozen --fail about.hbs -o src-tauri/licenses/rust-packages.txt
+
 CI runs the same checks on Windows and macOS. The Rust conventions are in
 [docs/rust-guidelines.md](docs/rust-guidelines.md).
 

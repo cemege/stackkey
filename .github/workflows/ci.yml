@@ -57,7 +57,7 @@ jobs:
           $setup = Get-Item target/${{ matrix.target }}/release/bundle/${{ matrix.installer }}
           $install = Start-Process $setup -ArgumentList '/S' -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "The installer exited with $($install.ExitCode)" }
-          if (-not (Test-Path "$env:LOCALAPPDATA\StackKey\licenses\3d-models.md")) { throw "Licenses are missing" }
+          if (-not (Test-Path "$env:LOCALAPPDATA\StackKey\licenses\rust-packages.txt")) { throw "Licenses are missing" }
           $app = Start-Process "$env:LOCALAPPDATA\StackKey\stackkey.exe" -PassThru
           Start-Sleep 10
           if ($app.HasExited) { throw "The app exited with $($app.ExitCode)" }
@@ -70,7 +70,7 @@ jobs:
           cp -R /tmp/stackkey/StackKey.app /Applications/
           hdiutil detach /tmp/stackkey
           codesign --verify --deep --strict --verbose=2 /Applications/StackKey.app
-          test -s /Applications/StackKey.app/Contents/Resources/licenses/3d-models.md
+          test -s /Applications/StackKey.app/Contents/Resources/licenses/rust-packages.txt
           lipo /Applications/StackKey.app/Contents/MacOS/stackkey -verify_arch arm64 x86_64
           open /Applications/StackKey.app
           sleep 10
@@ -81,9 +81,22 @@ jobs:
           path: target/${{ matrix.target }}/release/bundle/${{ matrix.installer }}
           if-no-files-found: error
 
+  licenses:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_ABOUT: cargo-about-0.9.3-x86_64-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v7
+      - run: curl -fsSL "https://github.com/EmbarkStudios/cargo-about/releases/download/0.9.3/$CARGO_ABOUT.tar.gz" | tar -xz -C "$RUNNER_TEMP" --strip-components=1
+      - run: cargo fetch --locked
+      - name: Check that the licence list matches Cargo.lock
+        run: |
+          "$RUNNER_TEMP/cargo-about" generate --frozen --fail about.hbs -o src-tauri/licenses/rust-packages.txt
+          git diff --exit-code --stat
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: check
+    needs: [check, licenses]
     runs-on: ubuntu-latest
     permissions:
       actions: read
