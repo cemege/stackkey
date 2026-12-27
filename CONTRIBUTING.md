@@ -69,8 +69,21 @@ immediately before a release.
     cargo test --workspace
     npm --prefix ui run check && npm --prefix ui test
 
+If you changed the Rust dependencies, also update the licence list that ships with the
+app (`cargo install cargo-about --locked --features cli` once):
+
+    cargo about generate --frozen --fail about.hbs -o src-tauri/licenses/rust-packages.txt
+
 CI runs the same checks on Windows and macOS. The Rust conventions are in
 [docs/rust-guidelines.md](docs/rust-guidelines.md).
+
+## Releasing
+
+1. Raise `version` in the root `Cargo.toml`, run `cargo check` to update `Cargo.lock`, and
+   merge that to `main`.
+2. Push a matching tag, such as `v0.2.0`. CI builds both installers and puts them on a draft
+   release.
+3. Try the installers, then publish the draft on GitHub.
 
 ## Licensing
 
