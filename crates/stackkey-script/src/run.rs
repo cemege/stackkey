@@ -74,7 +74,10 @@ pub fn run(script: &Script, stop: &StopSignal) -> Result<ScriptRun, RunError> {
     let stdout = child.stdout().take().map(Collector::start);
     let stderr = child.stderr().take().map(Collector::start);
 
-    let end = wait(&mut *child, script.timeout(), stop)?;
+    let end = wait(&mut *child, script.timeout(), stop).inspect_err(|_| {
+        // Without this, the script continues and has no time limit.
+        let _ = child.start_kill();
+    })?;
     let finish = |collector: Option<Collector>| {
         collector.map_or_else(Default::default, |stream| stream.finish(LAST_OUTPUT))
     };
@@ -117,6 +120,7 @@ fn spawn(language: ScriptLanguage, file: &Path) -> Result<Box<dyn ChildWrapper>,
     Ok(command.spawn()?)
 }
 
+/// Waits until the script ends, uses all its time or gets the stop signal.
 fn wait(child: &mut dyn ChildWrapper, limit: Duration, stop: &StopSignal) -> io::Result<End> {
     let start = Instant::now();
     loop {
@@ -132,10 +136,22 @@ fn wait(child: &mut dyn ChildWrapper, limit: Duration, stop: &StopSignal) -> io:
         } else {
             continue;
         };
-        child.start_kill()?;
-        child.wait()?;
-        return Ok(end);
+        return kill(child, end);
     }
+}
+
+/// Ends the interpreter and all processes in its group. Returns `end`.
+fn kill(child: &mut dyn ChildWrapper, end: End) -> io::Result<End> {
+    if let Err(error) = child.start_kill() {
+        // The script can end immediately before this call. Then there is no
+        // process to kill, and that is not an error.
+        return match child.inner_mut().try_wait()? {
+            Some(status) => Ok(exit(status)),
+            None => Err(error),
+        };
+    }
+    child.wait()?;
+    Ok(end)
 }
 
 fn exit(status: ExitStatus) -> End {

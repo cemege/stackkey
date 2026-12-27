@@ -176,6 +176,10 @@ impl Executor for DesktopExecutor {
             Ok(())
         }
     }
+
+    fn is_stopped(&self) -> bool {
+        self.stop.wait(Duration::ZERO)
+    }
 }
 
 const fn script_result(end: End, script: &Script) -> Result<(), ActionError> {

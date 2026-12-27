@@ -24,6 +24,7 @@ fn script(language: ScriptLanguage, source: &str, timeout_seconds: u32) -> Scrip
     }
 }
 
+#[expect(clippy::unwrap_used, reason = "only the tests call this function")]
 fn start(language: ScriptLanguage, source: &str) -> ScriptRun {
     run(&script(language, source, 60), &StopSignal::default()).unwrap()
 }

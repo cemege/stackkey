@@ -61,6 +61,8 @@ script in the app, click "Save and test", and read its output or error below it.
 - A script fails if its exit code is not zero.
 - Each script has a time limit of 60 seconds. You can change it, up to 600 seconds.
 - Click "Stop" to end a script that runs. This also ends the programs that it started.
+  But a program that leaves the process group of the script continues, and so does a script
+  if the app crashes.
 - The script starts in your home folder.
 
 ## Building

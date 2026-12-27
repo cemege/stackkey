@@ -89,6 +89,8 @@ pub trait Executor {
     ///
     /// Returns an error if the user stops the task.
     fn wait(&mut self, duration: Duration) -> Result<(), ActionError>;
+    /// Tells if the user stopped the task. Then the subsequent steps do not run.
+    fn is_stopped(&self) -> bool;
 }
 
 /// Why a task stopped.
@@ -119,6 +121,7 @@ pub fn run_task(task: &Task, executor: &mut impl Executor) -> Result<(), StepErr
     task.validate()?;
     for (index, step) in task.steps.iter().enumerate() {
         let result = match step {
+            _ if executor.is_stopped() => Err(ActionError::Stopped),
             Step::Shortcut { chord } => executor.shortcut(chord),
             Step::TypeText { text } => executor.type_text(text),
             Step::Media { key } => executor.media(*key),
@@ -153,6 +156,7 @@ mod tests {
     struct Recorder {
         log: Vec<String>,
         fail_on_url: bool,
+        stop_after: Option<usize>,
     }
 
     impl Recorder {
@@ -190,6 +194,9 @@ mod tests {
         }
         fn wait(&mut self, duration: Duration) -> Result<(), ActionError> {
             self.note(format!("wait {duration:?}"))
+        }
+        fn is_stopped(&self) -> bool {
+            self.stop_after == Some(self.log.len())
         }
     }
 
@@ -254,6 +261,23 @@ mod tests {
         let task = task(vec![text("before"), url("https://a.b"), text("after")]);
         let error = run_task(&task, &mut recorder).unwrap_err();
         assert_eq!(error.to_string(), "step 2 failed: no browser");
+        assert_eq!(recorder.log, ["text before"]);
+    }
+
+    #[test]
+    fn a_stop_between_two_steps_prevents_the_rest() {
+        let mut recorder = Recorder {
+            stop_after: Some(1),
+            ..Recorder::default()
+        };
+        let task = task(vec![text("before"), text("after")]);
+        assert_eq!(
+            run_task(&task, &mut recorder),
+            Err(StepError::Failed {
+                number: 2,
+                error: ActionError::Stopped
+            })
+        );
         assert_eq!(recorder.log, ["text before"]);
     }
 
