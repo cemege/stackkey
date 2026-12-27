@@ -1,0 +1,17 @@
+[package]
+name = "stackkey-device"
+description = "Finds the macropad and sends commands to its StackKey firmware"
+version.workspace = true
+license = "GPL-3.0-or-later"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+hidapi = { version = "2", default-features = false, features = ["linux-native", "macos-shared-device"] }
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+
+[lints]
+workspace = true

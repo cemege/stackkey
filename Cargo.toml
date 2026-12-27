@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/stackkey-core", "crates/stackkey-cli", "crates/stackkey-driver", "crates/stackkey-flash", "crates/stackkey-script", "src-tauri"]
+members = ["crates/stackkey-core", "crates/stackkey-cli", "crates/stackkey-device", "crates/stackkey-driver", "crates/stackkey-flash", "crates/stackkey-script", "src-tauri"]
 
 [workspace.package]
 version = "0.1.0"

@@ -3,8 +3,8 @@
 
 // The app reads this number from the USB version of the keyboard and offers an update if
 // it is too low. Increase it for each change of the firmware, together with
-// `FIRMWARE_VERSION` in `src-tauri/src/device.rs`.
-#define STACKKEY_FIRMWARE 1
+// `FIRMWARE_VERSION` in `crates/stackkey-device`.
+#define STACKKEY_FIRMWARE 2
 
 #undef DEVICE_VER
 #ifdef KEYBOARD_drop_thekey_v1

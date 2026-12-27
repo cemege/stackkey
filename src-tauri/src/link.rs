@@ -13,7 +13,7 @@ use std::{
     time::Duration,
 };
 
-use crate::device::{Command, Pad};
+use stackkey_device::{Command, Pad};
 
 /// The time between two messages. `APP_TIMEOUT_MS` in `firmware/keymap.c` is longer, so
 /// that a late message has no effect on the keys.

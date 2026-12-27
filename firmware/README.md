@@ -22,13 +22,24 @@ The keyboard keeps these settings when you disconnect the cable. Because the Sta
 key can start such a combination, the keyboard sends its code when you release the key.
 
 `rules.mk` adds a second USB interface ("raw HID"). The app uses it for
-three commands. The keyboard sends no data through this interface.
+four commands. The keyboard sends data through this interface only as the answer to command 4.
 
 | Command | Function |
 | --- | --- |
 | 1 | Starts the bootloader. Thus a subsequent installation needs no manual step |
 | 2 | The app runs. The app sends this each second |
 | 3 | The app closes |
+| 4 | Reads or changes the lights. The keyboard answers with the lights after the change |
+
+The data of command 4 comes after the text "StackKey" and a zero:
+
+| Byte | Value |
+| --- | --- |
+| 0 | What to change: 1 = on or off, 2 = effect, 4 = color, 8 = brightness, or the sum. 0 only reads |
+| 1 | 1 = on, 0 = off |
+| 2 | The number of the effect in the list `EFFECTS` in `keymap.c` |
+| 3, 4 | Hue and saturation |
+| 5 | Brightness |
 
 If the keyboard gets no command 2 for 5 seconds, it continues without the app.
 

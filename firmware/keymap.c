@@ -9,6 +9,7 @@
 // While the Stack Overflow key is held, C sets the lights to on or off and V changes the
 // light effect. This is the same with and without the app.
 #include QMK_KEYBOARD_H
+#include "raw_hid.h"
 
 enum layers { ALONE, TASKS, LIGHTS };
 enum keys { COPY = SAFE_RANGE, PASTE };
@@ -87,8 +88,8 @@ void keyboard_post_init_user(void) {
 
 // Commands from the StackKey app, on the "raw HID" interface. `rules.mk` adds this
 // interface, and the app also uses it to know that this firmware is installed.
-// `src-tauri/src/device.rs` must have the same values.
-enum commands { COMMAND_BOOTLOADER = 1, COMMAND_APP_RUNS, COMMAND_APP_STOPS };
+// `crates/stackkey-device` must have the same values.
+enum commands { COMMAND_BOOTLOADER = 1, COMMAND_APP_RUNS, COMMAND_APP_STOPS, COMMAND_LIGHTS };
 
 // The keyboard obeys a command only if this full text follows it. Thus a report for a
 // different device cannot start a command accidentally.
@@ -100,8 +101,68 @@ static const uint8_t COMMAND_TEXT[] PROGMEM = "StackKey";
 
 static uint32_t last_app_message = 0;
 
+// The light effects that the computer can select. The number of an effect is its position,
+// which starts at 1. The list must be in the sequence of the QMK modes. Most effects have
+// more than one QMK mode, for example with different speeds. The list has the first one.
+static const uint8_t EFFECTS[] PROGMEM = {
+    RGBLIGHT_MODE_STATIC_LIGHT,
+    RGBLIGHT_MODE_BREATHING,
+    RGBLIGHT_MODE_RAINBOW_MOOD,
+    RGBLIGHT_MODE_RAINBOW_SWIRL,
+    RGBLIGHT_MODE_SNAKE,
+    RGBLIGHT_MODE_KNIGHT,
+    RGBLIGHT_MODE_CHRISTMAS,
+    RGBLIGHT_MODE_STATIC_GRADIENT,
+    RGBLIGHT_MODE_RGB_TEST,
+    RGBLIGHT_MODE_ALTERNATING,
+    RGBLIGHT_MODE_TWINKLE,
+};
+
+// Returns the number of the effect, or 0 if the lights are off.
+static uint8_t current_effect(void) {
+    uint8_t mode   = rgblight_get_mode();
+    uint8_t effect = 0;
+    while (effect < sizeof(EFFECTS) && pgm_read_byte(&EFFECTS[effect]) <= mode) effect++;
+    return effect;
+}
+
+// The data of COMMAND_LIGHTS, after COMMAND_TEXT. The answer has the same positions, but
+// CHANGES is 0. A command without changes only gets the answer.
+enum light_data { CHANGES, POWER, EFFECT, HUE, SATURATION, BRIGHTNESS, LIGHT_DATA_SIZE };
+enum light_changes { CHANGE_POWER = 1, CHANGE_EFFECT = 2, CHANGE_COLOR = 4, CHANGE_BRIGHTNESS = 8 };
+
+// A change of the effect, the color or the brightness also sets the lights to on.
+static void change_lights(const uint8_t *data) {
+    uint8_t changes = data[CHANGES];
+    if (!changes) return;
+    if ((changes & CHANGE_POWER) && !data[POWER]) {
+        rgblight_disable();
+        return;
+    }
+    if (!rgblight_is_enabled()) rgblight_enable_noeeprom();
+    if ((changes & CHANGE_EFFECT) && data[EFFECT] >= 1 && data[EFFECT] <= sizeof(EFFECTS)) {
+        rgblight_mode_noeeprom(pgm_read_byte(&EFFECTS[data[EFFECT] - 1]));
+    }
+    bool color      = changes & CHANGE_COLOR;
+    bool brightness = changes & CHANGE_BRIGHTNESS;
+    // This function also writes all light settings to the memory, one time.
+    rgblight_sethsv(color ? data[HUE] : rgblight_get_hue(),
+                    color ? data[SATURATION] : rgblight_get_sat(),
+                    brightness ? data[BRIGHTNESS] : rgblight_get_val());
+}
+
+static void read_lights(uint8_t *data) {
+    data[CHANGES]    = 0;
+    data[POWER]      = rgblight_is_enabled();
+    data[EFFECT]     = current_effect();
+    data[HUE]        = rgblight_get_hue();
+    data[SATURATION] = rgblight_get_sat();
+    data[BRIGHTNESS] = rgblight_get_val();
+}
+
 void raw_hid_receive(uint8_t *data, uint8_t length) {
-    if (length <= sizeof(COMMAND_TEXT) || memcmp_P(data + 1, COMMAND_TEXT, sizeof(COMMAND_TEXT)) != 0) {
+    uint8_t *light_data = data + 1 + sizeof(COMMAND_TEXT);
+    if (length < 1 + sizeof(COMMAND_TEXT) + LIGHT_DATA_SIZE || memcmp_P(data + 1, COMMAND_TEXT, sizeof(COMMAND_TEXT)) != 0) {
         return;
     }
     switch (data[0]) {
@@ -114,6 +175,11 @@ void raw_hid_receive(uint8_t *data, uint8_t length) {
             break;
         case COMMAND_APP_STOPS:
             layer_off(TASKS);
+            break;
+        case COMMAND_LIGHTS:
+            change_lights(light_data);
+            read_lights(light_data);
+            raw_hid_send(data, length);
             break;
     }
 }

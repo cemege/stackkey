@@ -5,12 +5,12 @@ use std::env;
 
 use serde::Serialize;
 use stackkey_core::{Config, Decision, PadKey, Proposal, Task};
+use stackkey_device::Device;
 use tauri::{AppHandle, Manager as _, State};
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_dialog::DialogExt as _;
 
 use crate::{
-    device::{self, Device},
     firmware,
     flasher::{Flasher, Job},
     state::AppState,
@@ -36,7 +36,7 @@ pub fn get_state(app: AppHandle, state: State<'_, AppState>) -> Snapshot {
         config: state.config(),
         notices: state.notices(),
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
-        device: device::connected(),
+        device: stackkey_device::connected(),
         macos: cfg!(target_os = "macos"),
         cli: cli_path(),
     }
