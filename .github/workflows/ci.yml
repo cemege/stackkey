@@ -54,6 +54,7 @@ jobs:
           $setup = Get-Item target/${{ matrix.target }}/release/bundle/${{ matrix.installer }}
           $install = Start-Process $setup -ArgumentList '/S' -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "The installer exited with $($install.ExitCode)" }
+          if (-not (Test-Path "$env:LOCALAPPDATA\StackKey\licenses\3d-models.md")) { throw "Licenses are missing" }
           $app = Start-Process "$env:LOCALAPPDATA\StackKey\stackkey.exe" -PassThru
           Start-Sleep 10
           if ($app.HasExited) { throw "The app exited with $($app.ExitCode)" }
@@ -66,6 +67,7 @@ jobs:
           cp -R /tmp/stackkey/StackKey.app /Applications/
           hdiutil detach /tmp/stackkey
           codesign --verify --deep --strict --verbose=2 /Applications/StackKey.app
+          test -s /Applications/StackKey.app/Contents/Resources/licenses/3d-models.md
           lipo /Applications/StackKey.app/Contents/MacOS/stackkey -verify_arch arm64 x86_64
           open /Applications/StackKey.app
           sleep 10
