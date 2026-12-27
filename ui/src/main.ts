@@ -3,6 +3,7 @@ import { openApproval } from "./approval";
 import { h } from "./dom";
 import { Editor } from "./editor";
 import { openGuide } from "./guide";
+import { icon, setIcon } from "./icons";
 import { LANGUAGES, setLanguage, t } from "./language";
 import { loadLight, saveLight } from "./light";
 import { LightMenu } from "./lightMenu";
@@ -87,7 +88,8 @@ async function start(): Promise<void> {
   };
 
   const mute = h("button", { type: "button", className: "chip" });
-  const showSound = () => (mute.textContent = t(sound.enabled ? "sound.on" : "sound.off"));
+  const showSound = () =>
+    sound.enabled ? setIcon(mute, "soundOn", t("sound.on")) : setIcon(mute, "soundOff", t("sound.off"));
   mute.onclick = () => {
     sound.toggle();
     showSound();
@@ -102,7 +104,9 @@ async function start(): Promise<void> {
     dock[key].onclick = () => select(editor.key === key ? null : key);
     dockBar.append(dock[key]);
   }
-  const language = h("select", { className: "chip" });
+  // The list is transparent and covers the icon. Thus the system shows its usual menu.
+  const language = h("select");
+  const languageButton = h("div", { className: "chip glyph" }, icon("language"), language);
   language.append(...LANGUAGES.map(({ tag, name }) => h("option", { value: tag }, name)));
   language.onchange = () => {
     const tag = language.value;
@@ -122,10 +126,10 @@ async function start(): Promise<void> {
   const translate = () => {
     language.value = setLanguage(state.config.language);
     language.setAttribute("aria-label", t("language.label"));
+    language.title = t("language.label");
     canvas.setAttribute("aria-label", t("stage.label"));
     dockBar.setAttribute("aria-label", t("dock.label"));
-    reset.textContent = t("view.reset");
-    reset.title = t("view.resetHint");
+    setIcon(reset, "reset", t("view.reset"));
     showStatus();
     showSound();
     lightMenu.translate();
@@ -188,7 +192,7 @@ async function start(): Promise<void> {
   };
 
   ui.append(
-    h("header", { className: "bar" }, h("h1", {}, "StackKey"), h("div", {}, reset, lightMenu.element, mute, language, status)),
+    h("header", { className: "bar" }, h("h1", {}, "StackKey"), h("div", {}, reset, lightMenu.element, mute, languageButton, status)),
     dockBar,
     editor.element,
     toast,
