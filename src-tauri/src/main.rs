@@ -62,10 +62,21 @@ fn main() -> ExitCode {
                 }
             }
         })
-        .run(tauri::generate_context!());
+        .build(tauri::generate_context!());
 
     match result {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(app) => {
+            app.run(|app, event| {
+                // Clicking the Dock icon brings back a closed window.
+                #[cfg(target_os = "macos")]
+                if let tauri::RunEvent::Reopen { .. } = event {
+                    tray::show_window(app);
+                }
+                #[cfg(not(target_os = "macos"))]
+                let _ = (app, event);
+            });
+            ExitCode::SUCCESS
+        }
         Err(error) => {
             eprintln!("StackKey başlatılamadı: {error}");
             ExitCode::FAILURE
