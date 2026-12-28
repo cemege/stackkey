@@ -115,7 +115,7 @@ more of them, for example `stackkey-cli settings set --language tr --sound off`.
 | --- | --- |
 | `--language` | The language tag, such as `en` or `tr` |
 | `--autostart` | `on` or `off`: StackKey starts together with the computer |
-| `--sound` | `on` or `off`: the model on the screen makes sounds |
+| `--sound` | `on` or `off`: the model on the screen makes sounds when the user clicks it. The keys of the real keyboard make no sound in the app |
 | `--model-light` | The lights of the model on the screen if there is no keyboard: `cycle`, `white`, or a hue from 0 (red) to 359 |
 
 `--model-light` does not change the lights of the keyboard. Use `lights` for them. If a
