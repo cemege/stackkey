@@ -1,11 +1,14 @@
 // The Tauri macro gives the arguments by value.
 #![expect(clippy::needless_pass_by_value, reason = "required by tauri::command")]
 
-use std::env;
+use std::{
+    env,
+    sync::{Mutex, PoisonError},
+};
 
 use serde::Serialize;
 use stackkey_core::{Config, Decision, PadKey, Proposal, Settings, SettingsChange, Task};
-use stackkey_device::{Device, LightRequest, Lights, LightsError};
+use stackkey_device::{ColorReader, Device, LightRequest, Lights, LightsError, Rgb};
 use tauri::{AppHandle, Manager as _, State};
 use tauri_plugin_dialog::DialogExt as _;
 
@@ -115,6 +118,17 @@ impl From<LightsError> for LightsProblem {
 #[tauri::command(async)]
 pub fn request_lights(request: LightRequest) -> Result<Lights, LightsProblem> {
     stackkey_device::request_lights(request).map_err(LightsProblem::from)
+}
+
+/// Reads the colors of the LEDs for the model on the screen. Returns `None` if there is no
+/// keyboard that can tell them.
+#[tauri::command(async)]
+pub fn read_light_colors(reader: State<'_, Mutex<ColorReader>>) -> Option<Vec<Rgb>> {
+    let mut reader = reader.lock().unwrap_or_else(PoisonError::into_inner);
+    reader
+        .read()
+        .inspect_err(|error| log::debug!("cannot read the colors of the lights: {error}"))
+        .ok()
 }
 
 /// Tells one time if another program asked for the keyboard setup.

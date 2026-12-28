@@ -7,6 +7,7 @@ import { icon, setIcon } from "./icons";
 import { LANGUAGES, setLanguage, t } from "./language";
 import type { Light } from "./light";
 import { openLights } from "./lightWindow";
+import { followLights } from "./liveLights";
 import { LEGEND_FONT } from "./scene/keycap";
 import { loadParts } from "./scene/parts";
 import { Stage } from "./scene/stage";
@@ -45,6 +46,7 @@ async function start(): Promise<void> {
     press,
     plug: (connected) => sound.plug(connected),
   });
+  followLights(api.readLightColors, (colors) => stage.setLiveLights(colors));
   let save = 0;
   const changeModel = (modelLight: Light) => {
     state.settings.modelLight = modelLight;

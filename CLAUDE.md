@@ -29,6 +29,9 @@ Path of a light command: `stackkey-cli lights`, or `lightsPanel.ts` → `command
 not need the app. `effect.rs` has the options of each effect, and `ui/src/effects.json` must
 have the same list.
 
+Path of the light colors to the model: `liveLights.ts` → `commands.rs` →
+`stackkey-device/src/colors.rs` → `keymap.c`, which answers with the color of each LED.
+
 Path of `stackkey-cli run`, `stop`, `settings` and `keyboard setup`: `ask.rs` → a file in
 `mailbox.rs` → `remote.rs` in the app → an answer file.
 

@@ -8,12 +8,15 @@ export const HEIGHT = 0.72;
 /** Opening for the USB plug in the back wall: center x, half of the width, top. */
 export const NOTCH = { x: 1.1, half: 0.29, top: -0.33 };
 
-/** The lights: one in front of each switch and one at each end. */
-const LEDS = [
+/**
+ * The lights from left to right: one in front of each switch and one at each end. The
+ * keyboard tells its colors in the same sequence.
+ */
+export const LEDS = [
+  new Vector3(-1.5, -0.45, -0.1),
   new Vector3(-1, -0.2, 0.27),
   new Vector3(0, -0.2, 0.27),
   new Vector3(1, -0.2, 0.27),
-  new Vector3(-1.5, -0.45, -0.1),
   new Vector3(1.5, -0.45, -0.1),
 ];
 
@@ -28,7 +31,7 @@ const MARCH = /* glsl */ `
   varying vec3 eye;
   varying vec3 outward;
   uniform vec3 ledPosition[${LEDS.length}];
-  uniform vec3 ledColor;
+  uniform vec3 ledColor[${LEDS.length}];
 
   const vec3 HALF = vec3(${WIDTH / 2}, ${HEIGHT / 2}, ${DEPTH / 2});
   const int STEPS = 26;
@@ -74,8 +77,8 @@ const MARCH = /* glsl */ `
       for (int j = 0; j < ${LEDS.length}; j++) {
         vec3 away = at - ledPosition[j];
         float d = dot(away, away) + 0.12 * soft * soft;
-        float shade = j < 3 && at.y < -0.42 ? 0.45 : 1.0;
-        lamps += shade * (ledColor * 0.36 / (0.07 + d * 1.6) + (0.3 + ledColor) * 0.034 / (0.006 + d * (1.0 + 9.0 * d)));
+        float shade = j > 0 && j < ${LEDS.length - 1} && at.y < -0.42 ? 0.45 : 1.0;
+        lamps += shade * (ledColor[j] * 0.36 / (0.07 + d * 1.6) + (0.3 + ledColor[j]) * 0.034 / (0.006 + d * (1.0 + 9.0 * d)));
       }
       lamps *= 1.0 + 2.2 * edge;
 
@@ -86,10 +89,13 @@ const MARCH = /* glsl */ `
       seen += clear * taken * tint * (day + lamps);
       clear *= 1.0 - taken;
     }
-    return seen + clear * (vec3(0.05, 0.06, 0.07) + ledColor * 0.12);
+    vec3 mean = vec3(0.0);
+    for (int j = 0; j < ${LEDS.length}; j++) mean += ledColor[j] / float(${LEDS.length});
+    return seen + clear * (vec3(0.05, 0.06, 0.07) + mean * 0.12);
   }`;
 
-export function acrylic(light: Color): MeshPhysicalMaterial {
+/** `lights` has the color of each light in `LEDS`. */
+export function acrylic(lights: Color[]): MeshPhysicalMaterial {
   const material = new MeshPhysicalMaterial({
     color: "#262d31",
     roughness: 0.46,
@@ -97,7 +103,7 @@ export function acrylic(light: Color): MeshPhysicalMaterial {
   });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.ledPosition = { value: LEDS };
-    shader.uniforms.ledColor = { value: light };
+    shader.uniforms.ledColor = { value: lights };
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 inside;\nvarying vec3 eye;\nvarying vec3 outward;")
       .replace(

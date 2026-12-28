@@ -14,7 +14,8 @@ open an app, a file or a website, start a program with arguments, run a script t
 write, press a media key, or wait.
 The macropad on the screen is a 3D model. You can turn it with the mouse, zoom with the
 mouse wheel, and pull its cable. If you pull out the plug, the lights go off. Its keys move when
-you press the real keys. Its lights go through all colors, or show one color that you select.
+you press the real keys. Its lights show the present colors of the real lights. Without a
+macropad, they go through all colors or show one color that you select.
 
 The app is in English and Turkish. Select the language at the top of the window.
 You can [add a language](CONTRIBUTING.md#add-a-language) with one file.

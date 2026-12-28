@@ -14,6 +14,7 @@ fn main() {
         "pick_path",
         "change_settings",
         "request_lights",
+        "read_light_colors",
         "take_setup_request",
         "open_firmware_folder",
         "start_flash",

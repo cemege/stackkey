@@ -67,7 +67,7 @@
   "light.problem.noFirmware": "Klavyede StackKey yazılımı yok. Işıkları buradan yönetmek için önce onu kur.",
   "light.problem.oldFirmware": "Klavyenin yazılımı ışıkları buradan yönetmek için eski. Klavyeyi güncelle.",
   "light.problem.failed": "Klavye yanıt vermiyor. StackKey kendiliğinden yeniden deneyecek.",
-  "light.model": "Ekrandaki model",
+  "light.model": "Klavye yokken ekrandaki model",
   "light.cycle": "Tüm renkler",
   "light.single": "Tek renk",
   "effect.solid": "Tek renk",

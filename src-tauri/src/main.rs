@@ -16,9 +16,10 @@ mod state;
 mod tray;
 mod worker;
 
-use std::process::ExitCode;
+use std::{process::ExitCode, sync::Mutex};
 
 use stackkey_core::Mailbox;
+use stackkey_device::ColorReader;
 use tauri::{Manager as _, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 
@@ -59,6 +60,7 @@ fn main() -> ExitCode {
             commands::pick_path,
             commands::change_settings,
             commands::request_lights,
+            commands::read_light_colors,
             commands::take_setup_request,
             commands::open_firmware_folder,
             commands::start_flash,
@@ -70,6 +72,7 @@ fn main() -> ExitCode {
             let handle = app.handle();
             app.manage(state::AppState::load(handle)?);
             app.manage(flasher::Flasher::default());
+            app.manage(Mutex::new(ColorReader::default()));
             app.manage(worker::Worker::start(handle.clone())?);
             pad::register(handle);
             app.manage(link::Link::start()?);

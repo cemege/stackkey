@@ -67,7 +67,7 @@
   "light.problem.noFirmware": "The keyboard does not have the StackKey firmware. Install it to control the lights here.",
   "light.problem.oldFirmware": "The firmware of the keyboard is too old to control the lights here. Update the keyboard.",
   "light.problem.failed": "The keyboard does not answer. StackKey tries again automatically.",
-  "light.model": "Model on the screen",
+  "light.model": "Model on the screen without a keyboard",
   "light.cycle": "All colors",
   "light.single": "One color",
   "effect.solid": "One color",
