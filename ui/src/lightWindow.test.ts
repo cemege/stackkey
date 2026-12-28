@@ -1,12 +1,15 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
+import type { Lights } from "./keyboardLights";
 import type { Light } from "./light";
 import { openLights } from "./lightWindow";
 
-function setup(model: Light = { mode: "cycle", hue: 200 }) {
+function setup(
+  model: Light = { mode: "cycle", hue: 200 },
+  request: () => Promise<Lights> = () => Promise.reject("oldFirmware"),
+) {
   const changeModel = vi.fn();
   const openSetup = vi.fn();
-  const request = vi.fn(() => Promise.reject("oldFirmware"));
   const set = openLights({ model, changeModel, request, openSetup });
   const dialog = document.querySelector("dialog")!;
   const modes = [...dialog.querySelectorAll<HTMLButtonElement>(".model-light .modes button")];
@@ -36,6 +39,16 @@ test("the window shows a light of the model from a different program", () => {
   expect(modes[1]!.getAttribute("aria-pressed")).toBe("true");
   expect(colors.querySelector<HTMLInputElement>(".hue")!.value).toBe("120");
   expect(changeModel).not.toHaveBeenCalled();
+});
+
+test("the model has its own light only without a keyboard", async () => {
+  const own = (dialog: Element) => dialog.querySelector(".model-light")!.closest<HTMLElement>("[hidden]");
+  const first = setup();
+  await vi.waitFor(() => expect(first.dialog.querySelector(".primary")!.closest("[hidden]")).toBeNull());
+  expect(own(first.dialog)).toBeNull();
+  first.dialog.close();
+  const second = setup(undefined, async () => ({ power: "off" }));
+  await vi.waitFor(() => expect(own(second.dialog)).not.toBeNull());
 });
 
 test("the setup replaces this window", async () => {

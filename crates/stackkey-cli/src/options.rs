@@ -107,7 +107,7 @@ pub struct SettingsOptions {
     /// The sounds of the model on the screen. The keys of the real keyboard make no sound in the app
     #[arg(long)]
     sound: Option<Switch>,
-    /// The lights of the model on the screen: cycle, white, or a hue from 0 to 359
+    /// The lights of the model on the screen without a keyboard: cycle, white, or a hue from 0 to 359
     #[arg(long, value_name = "LIGHT")]
     model_light: Option<ModelLightOption>,
 }

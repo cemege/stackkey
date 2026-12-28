@@ -1,7 +1,8 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Flash } from "./flash";
-import { EFFECTS, defaults, type LightChange, type LightRequest, type Lights } from "./keyboardLights";
+import { EFFECTS, defaults, toColor, type LightChange, type LightRequest, type Lights } from "./keyboardLights";
+import type { Rgb } from "./liveLights";
 import type { Decision, FlashEvent, KeyEvent, PadKey, Proposal, Settings, Snapshot, Task, TaskEvent } from "./types";
 
 export interface Api {
@@ -14,6 +15,8 @@ export interface Api {
   changeSettings(change: Partial<Settings>): Promise<void>;
   /** Reads or changes the lights of the keyboard. Fails with a `LightsProblem`. */
   requestLights(request: LightRequest): Promise<Lights>;
+  /** Reads the present color of each light, or `null` without a keyboard that can tell them. */
+  readLightColors(): Promise<Rgb[] | null>;
   /** Tells one time if a different program asked for the keyboard setup. */
   takeSetupRequest(): Promise<boolean>;
   openFirmwareFolder(): Promise<void>;
@@ -35,6 +38,7 @@ const desktop: Api = {
   pickPath: () => invoke("pick_path"),
   changeSettings: (change) => invoke("change_settings", { change }),
   requestLights: (request) => invoke("request_lights", { request }),
+  readLightColors: () => invoke("read_light_colors"),
   takeSetupRequest: () => invoke("take_setup_request"),
   openFirmwareFolder: () => invoke("open_firmware_folder"),
   flash: {
@@ -102,13 +106,22 @@ function previewFlash(): Flash {
 }
 
 /** Keeps the lights in the memory, without a keyboard. */
-function previewLights(): Api["requestLights"] {
+function previewLights(): Pick<Api, "requestLights" | "readLightColors"> {
   let on = true;
   let light: LightChange = { ...defaults(EFFECTS[4]!), color: "ff0000", brightness: 60 };
-  return async (request) => {
-    if (request !== "read") on = request !== "off";
-    if (typeof request === "object") light = request.on.effect ? request.on : { ...light, ...request.on };
-    return on ? { power: "on", ...light } : { power: "off" };
+  return {
+    requestLights: async (request) => {
+      if (request !== "read") on = request !== "off";
+      if (typeof request === "object") light = request.on.effect ? request.on : { ...light, ...request.on };
+      return on ? { power: "on", ...light } : { power: "off" };
+    },
+    // The preview does not simulate the effects. Without a color, it shows a rainbow.
+    readLightColors: async () =>
+      Array.from({ length: 5 }, (_, i) => {
+        const color = light.color ?? toColor((performance.now() / 20 + i * 72) % 360);
+        const level = on ? (light.brightness ?? 100) / 100 : 0;
+        return [0, 2, 4].map((at) => parseInt(color.slice(at, at + 2), 16) * level) as Rgb;
+      }),
   };
 }
 
@@ -150,7 +163,7 @@ function preview(): Api {
     stop: async () => {},
     pickPath: async () => "C:\\Program Files\\Example\\example.exe",
     changeSettings: async (change) => void Object.assign(settings, change),
-    requestLights: previewLights(),
+    ...previewLights(),
     takeSetupRequest: async () => false,
     openFirmwareFolder: async () => {},
     flash,

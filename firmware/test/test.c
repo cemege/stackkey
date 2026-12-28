@@ -71,6 +71,10 @@ void    rgblight_sethsv(uint8_t hue, uint8_t sat, uint8_t val) {
     if (lights.on) lights.hue = hue, lights.sat = sat, lights.val = val, save_lights();
 }
 
+// The LEDs on the board have a different sequence from the light effects.
+ws2812_led_t ws2812_leds[RGBLIGHT_LED_COUNT];
+uint8_t rgblight_led_index(uint8_t index) { return (index + 4) % RGBLIGHT_LED_COUNT; }
+
 // The last answer to the computer.
 static uint8_t answer[32];
 static int     answers = 0;
@@ -277,6 +281,20 @@ static void test_lights_from_the_computer(void) {
     CHECK(answers == before);
 }
 
+static void test_colors_of_the_leds(void) {
+    for (uint8_t i = 0; i < RGBLIGHT_LED_COUNT; i++) {
+        ws2812_leds[rgblight_led_index(i)] = (ws2812_led_t){.r = 10 * i + 1, .g = 10 * i + 2, .b = 10 * i + 3};
+    }
+    lights_t before = lights;
+    int      count  = answers;
+    command(COMMAND_COLORS);
+    CHECK(answers == count + 1);
+    CHECK(memcmp(answer, "\x05StackKey\0", 10) == 0);
+    CHECK(answer[10] == 5);
+    for (uint8_t i = 0; i < 15; i++) CHECK(answer[11 + i] == 10 * (i / 3) + i % 3 + 1);
+    CHECK(memcmp(&lights, &before, sizeof(lights)) == 0);
+}
+
 int main(void) {
     test_keys_without_the_app();
     test_keys_with_the_app();
@@ -286,6 +304,7 @@ int main(void) {
     test_settings();
     test_bootloader_command();
     test_lights_from_the_computer();
+    test_colors_of_the_leds();
     puts("All keymap tests passed");
     return 0;
 }

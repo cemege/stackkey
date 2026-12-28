@@ -3,7 +3,8 @@ import {
   MeshPhysicalMaterial, MeshStandardMaterial, PointLight, Shape, SRGBColorSpace, type BufferGeometry, type Material,
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { acrylic, DEPTH, HEIGHT, NOTCH, WIDTH } from "./acrylic";
+import type { Rgb } from "../liveLights";
+import { acrylic, DEPTH, HEIGHT, LEDS, NOTCH, WIDTH } from "./acrylic";
 import { createCable, type Cable } from "./cable";
 import type { Parts } from "./parts";
 
@@ -13,13 +14,15 @@ export const SWITCH = 0.31;
 export interface Body {
   group: Group;
   cable: Cable;
-  /** The present color of the lights. */
-  light: Color;
+  /** The present color of the light at each key, from left to right. */
+  keyLights: Color[];
   /**
    * Moves the light color to a hue in degrees. `null` is white. `boost` makes the
    * light brighter after a press. Without the cable there is no light.
    */
   glow(hue: number | null, dt: number, boost: number): void;
+  /** Shows the colors of the real lights immediately. There is one for each of `LEDS`. */
+  copy(colors: Rgb[], dt: number): void;
 }
 
 /** Makes a horizontal plate with round corners. Its top is at y = 0. */
@@ -87,10 +90,13 @@ export function createBody(parts: Parts, plugged: (connected: boolean) => void):
     return mesh;
   };
 
-  const light = new Color();
+  const lights = LEDS.map(() => new Color());
+  const keyLights = [1, 2, 3].map(() => new Color());
   const target = new Color();
   let base: Color | null = null;
-  const case_ = acrylic(light);
+  /** Decreases from 1 to 0 after the user pulls out the cable. */
+  let power = 1;
+  const case_ = acrylic(lights);
   add(plate(WIDTH, DEPTH, HEIGHT - 0.03, 0.1), case_, 0, 0, 0);
   // The bottom cover is a different part and is a little smaller. It has screws.
   add(plate(WIDTH - 0.14, DEPTH - 0.14, 0.06, 0.06).translate(0, 0.06 - HEIGHT, 0), case_, 0, 0, 0);
@@ -128,9 +134,9 @@ export function createBody(parts: Parts, plugged: (connected: boolean) => void):
   cable.group.position.set(NOTCH.x, port, back);
   group.add(cable.group);
 
-  const housing = clear(light);
   const stem = new MeshPhysicalMaterial({ color: "#121316", roughness: 0.3 });
   for (const x of [-1, 0, 1]) {
+    const housing = clear(keyLights[x + 1]!);
     add(parts.base, housing, x, 0, 0);
     add(parts.housing, housing, x, 0, 0);
     // The part of the stem that is in the clear housing.
@@ -144,21 +150,35 @@ export function createBody(parts: Parts, plugged: (connected: boolean) => void):
     return lamp;
   });
 
+  /** Each key gets most of its light from its own lamp and some from the lamps next to it. */
+  const spread = () => {
+    keyLights.forEach((light, i) => {
+      light.copy(lights[i]!).add(lights[i + 2]!).multiplyScalar(0.15);
+      light.add(target.copy(lights[i + 1]!).multiplyScalar(0.7));
+      lamps[i]!.color.copy(light);
+      lamps[i]!.intensity = 0.7;
+    });
+  };
+
   return {
     group,
     cable,
-    light,
+    keyLights,
     glow(hue, dt, boost) {
       // White uses the three lamps. Thus decrease it to the brightness of a color.
       if (!cable.plug.connected) target.setScalar(0);
       else if (hue === null) target.setScalar(0.5);
       else target.setHSL(hue / 360, 1, 0.5, SRGBColorSpace);
       base = base ? base.lerp(target, 1 - Math.exp((cable.plug.connected ? -6 : -22) * dt)) : target.clone();
-      light.copy(base).multiplyScalar(1 + boost * 0.9);
-      for (const lamp of lamps) {
-        lamp.color.copy(light);
-        lamp.intensity = 0.7;
-      }
+      for (const light of lights) light.copy(base).multiplyScalar(1 + boost * 0.9);
+      spread();
+    },
+    copy(colors, dt) {
+      power = cable.plug.connected ? 1 : power * Math.exp(-22 * dt);
+      lights.forEach((light, i) => light.setRGB(...colors[i]!).multiplyScalar(power));
+      // After the last real color, `glow` starts from it.
+      base = (base ?? new Color()).copy(lights[2]!);
+      spread();
     },
   };
 }

@@ -22,12 +22,15 @@ interface Options {
  */
 export function openLights(options: Options): (light: Light) => void {
   const model = modelPanel(options.model, options.changeModel);
+  const own = h("section", {}, h("h3", {}, t("light.model")), model.element);
   const keyboard = new LightsPanel({
     request: options.request,
     openSetup: () => {
       dialog.close();
       options.openSetup();
     },
+    // The model shows the real lights if there are some. Then it needs no light of its own.
+    connected: (connected) => (own.hidden = connected),
   });
   const close = h("button", { type: "button", className: "icon", aria: { label: t("guide.close") } }, "×");
   const dialog = h(
@@ -35,8 +38,7 @@ export function openLights(options: Options): (light: Light) => void {
     { className: "guide lights" },
     h("header", {}, h("h2", {}, t("light.title")), close),
     keyboard.element,
-    h("h3", {}, t("light.model")),
-    model.element,
+    own,
   );
   close.onclick = () => dialog.close();
   dialog.onclick = (e) => {
@@ -51,7 +53,7 @@ export function openLights(options: Options): (light: Light) => void {
   return model.set;
 }
 
-/** The lights of the model on the screen. */
+/** The lights of the model on the screen without a keyboard. */
 function modelPanel(light: Light, changed: (light: Light) => void) {
   const change = (next: Light) => {
     set(next);

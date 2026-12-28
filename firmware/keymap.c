@@ -10,6 +10,7 @@
 // light effect. This is the same with and without the app.
 #include QMK_KEYBOARD_H
 #include "raw_hid.h"
+#include "ws2812.h"
 
 enum layers { ALONE, TASKS, LIGHTS };
 enum keys { COPY = SAFE_RANGE, PASTE };
@@ -89,7 +90,7 @@ void keyboard_post_init_user(void) {
 // Commands from the StackKey app, on the "raw HID" interface. `rules.mk` adds this
 // interface, and the app also uses it to know that this firmware is installed.
 // `crates/stackkey-device` must have the same values.
-enum commands { COMMAND_BOOTLOADER = 1, COMMAND_APP_RUNS, COMMAND_APP_STOPS, COMMAND_LIGHTS };
+enum commands { COMMAND_BOOTLOADER = 1, COMMAND_APP_RUNS, COMMAND_APP_STOPS, COMMAND_LIGHTS, COMMAND_COLORS };
 
 // The keyboard obeys a command only if this full text follows it. Thus a report for a
 // different device cannot start a command accidentally.
@@ -170,9 +171,26 @@ static void read_lights(uint8_t *data) {
     data[VARIANT]    = effect ? rgblight_get_mode() - first_mode(effect) : 0;
 }
 
+// QMK has no header for these two. The first one has the colors that the driver sends to the
+// LEDs, and the second one gives the place of an LED in it.
+extern ws2812_led_t ws2812_leds[];
+uint8_t             rgblight_led_index(uint8_t index);
+
+// Copies the colors that the LEDs have at this moment. The data of COMMAND_COLORS is the number
+// of LEDs, then red, green and blue for each LED in the sequence of the light effects.
+static void read_colors(uint8_t *data) {
+    *data++ = RGBLIGHT_LED_COUNT;
+    for (uint8_t i = 0; i < RGBLIGHT_LED_COUNT; i++) {
+        const ws2812_led_t *led = &ws2812_leds[rgblight_led_index(i)];
+        *data++ = led->r;
+        *data++ = led->g;
+        *data++ = led->b;
+    }
+}
+
 void raw_hid_receive(uint8_t *data, uint8_t length) {
     uint8_t *light_data = data + 1 + sizeof(COMMAND_TEXT);
-    if (length < 1 + sizeof(COMMAND_TEXT) + LIGHT_DATA_SIZE || memcmp_P(data + 1, COMMAND_TEXT, sizeof(COMMAND_TEXT)) != 0) {
+    if (length < 1 + sizeof(COMMAND_TEXT) + 1 + 3 * RGBLIGHT_LED_COUNT || memcmp_P(data + 1, COMMAND_TEXT, sizeof(COMMAND_TEXT)) != 0) {
         return;
     }
     switch (data[0]) {
@@ -189,6 +207,10 @@ void raw_hid_receive(uint8_t *data, uint8_t length) {
         case COMMAND_LIGHTS:
             change_lights(light_data);
             read_lights(light_data);
+            raw_hid_send(data, length);
+            break;
+        case COMMAND_COLORS:
+            read_colors(light_data);
             raw_hid_send(data, length);
             break;
     }

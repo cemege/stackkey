@@ -22,6 +22,8 @@ interface Options {
   /** Fails with a `LightsProblem`. */
   request(request: LightRequest): Promise<Lights>;
   openSetup(): void;
+  /** Tells if the lights of the keyboard are known. */
+  connected(connected: boolean): void;
 }
 
 /** Shows and changes the lights of the real keyboard. */
@@ -153,6 +155,7 @@ export class LightsPanel {
 
   #show(lights: Lights | null, problem?: LightsProblem): void {
     this.#lights = lights;
+    this.#options.connected(lights !== null);
     this.#problem.hidden = lights !== null;
     this.#problem.textContent = t(problem ? `light.problem.${problem}` : "light.reading");
     this.#setup.hidden = problem !== "noFirmware" && problem !== "oldFirmware";

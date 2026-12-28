@@ -20,7 +20,8 @@ async function setup(start: Lights | LightsProblem) {
     return state;
   });
   const openSetup = vi.fn();
-  const panel = new LightsPanel({ request, openSetup });
+  const connected = vi.fn();
+  const panel = new LightsPanel({ request, openSetup, connected });
   document.body.replaceChildren(panel.element);
   const find = <T extends HTMLElement>(selector: string) => panel.element.querySelector<T>(selector)!;
   const effect = (name: string) =>
@@ -46,6 +47,7 @@ async function setup(start: Lights | LightsProblem) {
     request,
     changes,
     openSetup,
+    connected,
     find,
     effect,
     move,
@@ -171,7 +173,8 @@ test("a problem has an explanation and a way to the setup", async () => {
     ["oldFirmware", "too old", true],
     ["failed", "does not answer", false],
   ] as const) {
-    const { find, openSetup, set } = await setup(problem);
+    const { find, openSetup, connected, set } = await setup(problem);
+    expect(connected).toHaveBeenLastCalledWith(false);
     expect(find(".lights-problem").textContent).toContain(text);
     expect(find(".effects").hidden).toBe(true);
     const button = find<HTMLButtonElement>(".primary");
@@ -181,6 +184,7 @@ test("a problem has an explanation and a way to the setup", async () => {
     // The user connects or updates the keyboard.
     set(RED);
     await vi.advanceTimersByTimeAsync(2500);
+    expect(connected).toHaveBeenLastCalledWith(true);
     expect(find(".lights-problem").hidden).toBe(true);
     expect(find(".effects").hidden).toBe(false);
   }

@@ -9,7 +9,9 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { hueAt, type Light } from "../light";
+import { toLamps, type Rgb } from "../liveLights";
 import { PAD_KEYS, type PadKey } from "../types";
+import { LEDS } from "./acrylic";
 import { createBody, SWITCH, type Body } from "./body";
 import { createKeycap, type Keycap } from "./keycap";
 import type { Hold } from "./cable";
@@ -95,6 +97,8 @@ export class Stage {
   #home: Quaternion | null = null;
   #flash = 0;
   #light: Light;
+  /** The colors of the real lights. Without them, the model shows `#light`. */
+  #live: Rgb[] | null = null;
   #rings: { mesh: Mesh; age: number }[] = [];
   #drag: { x: number; y: number; moved: boolean; key: PadKey | null } | null = null;
   #time = 0;
@@ -132,7 +136,7 @@ export class Stage {
     this.#scene.add(sun, rim, this.#space.group, this.#pad);
 
     PAD_KEYS.forEach((key, i) => {
-      const cap = createKeycap(key, parts, this.#body.light);
+      const cap = createKeycap(key, parts, this.#body.keyLights[i]!);
       cap.group.position.set(i - 1, SWITCH, 0);
       this.#pad.add(cap.group);
       this.#keys[key] = {
@@ -201,6 +205,11 @@ export class Stage {
 
   setLight(light: Light): void {
     this.#light = light;
+  }
+
+  /** Shows the colors of the real lights. `null` goes back to the light of the model. */
+  setLiveLights(colors: Rgb[] | null): void {
+    this.#live = colors && toLamps(colors, LEDS.length);
   }
 
   /** Shows a result as a light in the key. Each result has its color. */
@@ -391,7 +400,8 @@ export class Stage {
 
     this.#flash *= Math.exp(-5 * dt);
     // A slow change of color is not motion. Thus it continues with reduced motion.
-    this.#body.glow(hueAt(this.#light, this.#time), dt, this.#flash);
+    if (this.#live) this.#body.copy(this.#live, dt);
+    else this.#body.glow(hueAt(this.#light, this.#time), dt, this.#flash);
     for (const key of PAD_KEYS) {
       const state = this.#keys[key];
       const down = Math.max(-0.12, state.travel.step(dt)) * TRAVEL;

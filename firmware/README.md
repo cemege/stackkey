@@ -22,7 +22,7 @@ The keyboard keeps these settings when you disconnect the cable. Because the Sta
 key can start such a combination, the keyboard sends its code when you release the key.
 
 `rules.mk` adds a second USB interface ("raw HID"). The app uses it for
-four commands. The keyboard sends data through this interface only as the answer to command 4.
+five commands. The keyboard sends data through this interface only as the answer to commands 4 and 5.
 
 | Command | Function |
 | --- | --- |
@@ -30,6 +30,7 @@ four commands. The keyboard sends data through this interface only as the answer
 | 2 | The app runs. The app sends this each second |
 | 3 | The app closes |
 | 4 | Reads or changes the lights. The keyboard answers with the lights after the change |
+| 5 | Reads the color of each LED at this moment. The model on the screen shows them |
 
 The data of command 4 comes after the text "StackKey" and a zero:
 
@@ -41,6 +42,9 @@ The data of command 4 comes after the text "StackKey" and a zero:
 | 3, 4 | Hue and saturation |
 | 5 | Brightness |
 | 6 | The variant of the effect, from 0. It selects one of the QMK modes of the effect, for example a speed. It changes together with the effect |
+
+The answer to command 5 has the number of LEDs in byte 0. Red, green and blue of each LED
+follow, in the sequence of the light effects.
 
 If the keyboard gets no command 2 for 5 seconds, it continues without the app.
 

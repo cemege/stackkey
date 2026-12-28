@@ -67,3 +67,8 @@ uint8_t rgblight_get_mode(void);
 uint8_t rgblight_get_hue(void);
 uint8_t rgblight_get_sat(void);
 uint8_t rgblight_get_val(void);
+
+#define RGBLIGHT_LED_COUNT 5
+typedef struct {
+    uint8_t g, r, b;
+} ws2812_led_t;
