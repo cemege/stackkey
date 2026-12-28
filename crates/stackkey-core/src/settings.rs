@@ -62,7 +62,7 @@ pub struct Settings {
     pub language: String,
     /// The app starts together with the computer.
     pub autostart: bool,
-    /// The model makes a sound when a key moves.
+    /// The model makes sounds when the user clicks it. The real keys make no sound in the app.
     pub sound: bool,
     /// The lights of the model.
     pub model_light: ModelLight,

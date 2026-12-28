@@ -7,6 +7,7 @@ import { icon, setIcon } from "./icons";
 import { LANGUAGES, setLanguage, t } from "./language";
 import type { Light } from "./light";
 import { openLights } from "./lightWindow";
+import { connectPresses } from "./press";
 import { LEGEND_FONT } from "./scene/keycap";
 import { loadParts } from "./scene/parts";
 import { Stage } from "./scene/stage";
@@ -27,11 +28,6 @@ async function start(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>("#stage")!;
   const sound = new SwitchSound(state.settings.sound);
 
-  const press = (key: PadKey, down: boolean) => {
-    stage.press(key, down);
-    if (down) sound.down();
-    else sound.up();
-  };
   const select = (key: PadKey | null) => {
     if (key) editor.open(key, state.config[key]);
     else editor.close();
@@ -42,9 +38,10 @@ async function start(): Promise<void> {
   const light = state.settings.modelLight;
   const stage = new Stage(canvas, parts, light, {
     select,
-    press,
+    press: (key, down) => presses.screen(key, down),
     plug: (connected) => sound.plug(connected),
   });
+  const presses = connectPresses(stage, sound);
   let save = 0;
   const changeModel = (modelLight: Light) => {
     state.settings.modelLight = modelLight;
@@ -71,8 +68,8 @@ async function start(): Promise<void> {
       stage.react(key, "saved");
     },
     run: (key) => {
-      press(key, true);
-      setTimeout(() => press(key, false), 110);
+      presses.screen(key, true);
+      setTimeout(() => presses.screen(key, false), 110);
       void api.run(key);
     },
     stop: () => void api.stop(),
@@ -258,7 +255,7 @@ async function start(): Promise<void> {
   void askProposals();
   void askSetup();
   await api.onKey(({ key, down }) => {
-    press(key, down);
+    presses.keyboard(key, down);
     if (!working) {
       working = true;
       showStatus();

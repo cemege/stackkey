@@ -42,7 +42,7 @@ export type Config = Record<PadKey, Task>;
 export interface Settings {
   language: string;
   autostart: boolean;
-  /** The model makes sounds. */
+  /** The model makes sounds when the user clicks it. The real keys make no sound in the app. */
   sound: boolean;
   /** The lights of the model. */
   modelLight: Light;

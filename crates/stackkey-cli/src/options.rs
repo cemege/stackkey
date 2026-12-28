@@ -104,7 +104,7 @@ pub struct SettingsOptions {
     /// Start the app together with the computer
     #[arg(long)]
     autostart: Option<Switch>,
-    /// The sounds of the model on the screen
+    /// The sounds of the model on the screen. The keys of the real keyboard make no sound in the app
     #[arg(long)]
     sound: Option<Switch>,
     /// The lights of the model on the screen: cycle, white, or a hue from 0 to 359
